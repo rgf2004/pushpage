@@ -2,7 +2,6 @@ package me.projects.pushpage.controller;
 
 import me.projects.pushpage.TestUsers;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import me.projects.pushpage.PostgresTestSupport;
 import me.projects.pushpage.filter.ApiKeyAuthFilter;
 import me.projects.pushpage.util.ApiKeyHasher;
@@ -19,6 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Path;
 import java.sql.Timestamp;
@@ -81,7 +81,7 @@ class PasswordResetIT extends PostgresTestSupport {
         String response = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(body(USER_EMAIL, password)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(response).get("jwt").asText();
+        return json.readTree(response).get("jwt").asString();
     }
 
     private int pagesStatusWithJwt(String jwt) throws Exception {
@@ -96,7 +96,7 @@ class PasswordResetIT extends PostgresTestSupport {
                 .andExpect(jsonPath("$.reset_link").value(org.hamcrest.Matchers.containsString("/dashboard?reset_token=")))
                 .andExpect(jsonPath("$.expires_at").exists())
                 .andReturn().getResponse().getContentAsString();
-        String link = json.readTree(response).get("reset_link").asText();
+        String link = json.readTree(response).get("reset_link").asString();
         return link.substring(link.indexOf("reset_token=") + "reset_token=".length());
     }
 

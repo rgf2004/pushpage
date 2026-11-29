@@ -1,7 +1,5 @@
 package me.projects.pushpage.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import me.projects.pushpage.PostgresTestSupport;
 import me.projects.pushpage.TestUsers;
 import me.projects.pushpage.filter.ApiKeyAuthFilter;
@@ -22,6 +20,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -74,7 +74,7 @@ class OAuthIT extends PostgresTestSupport {
                 .content("{\"email\":\"alice@oauth.test\",\"password\":\"securepass1\"}")).andExpect(status().isCreated());
         jwt = json(mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"alice@oauth.test\",\"password\":\"securepass1\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("jwt").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("jwt").asString();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ class OAuthIT extends PostgresTestSupport {
     String registerNamedClient(String name, String redirect) throws Exception {
         return json(mockMvc.perform(post("/oauth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"client_name\":\"" + name + "\",\"redirect_uris\":[\"" + redirect + "\"]}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("client_id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("client_id").asString();
     }
 
     ResultActions authorize(String clientId, String scope, String bearer) throws Exception {
@@ -109,7 +109,7 @@ class OAuthIT extends PostgresTestSupport {
 
     String codeFor(String clientId, String scope) throws Exception {
         String redirect = json(authorize(clientId, scope, jwt).andExpect(status().isOk()).andReturn()
-                .getResponse().getContentAsString()).get("redirect_to").asText();
+                .getResponse().getContentAsString()).get("redirect_to").asString();
         var params = UriComponentsBuilder.fromUriString(redirect).build().getQueryParams();
         assertThat(params.getFirst("state")).isEqualTo("xyz");
         return params.getFirst("code");
@@ -182,13 +182,13 @@ class OAuthIT extends PostgresTestSupport {
     void fullFlow_accessTokenCanPublishListAndDelete_butNothingElse() throws Exception {
         String clientId = registerClient(REDIRECT);
         JsonNode tokens = signIn(clientId, null);
-        String access = tokens.get("access_token").asText();
-        assertThat(tokens.get("token_type").asText()).isEqualTo("Bearer");
-        assertThat(tokens.get("refresh_token").asText()).isNotBlank();
+        String access = tokens.get("access_token").asString();
+        assertThat(tokens.get("token_type").asString()).isEqualTo("Bearer");
+        assertThat(tokens.get("refresh_token").asString()).isNotBlank();
 
         String id = json(mockMvc.perform(post("/pages").header("Authorization", "Bearer " + access)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"html\":\"<h1>Hi</h1>\",\"title\":\"OAuth\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asString();
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + access))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
         mockMvc.perform(get("/me").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
@@ -207,7 +207,7 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void scope_isEnforced() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String access = signIn(clientId, "pages:read").get("access_token").asText();
+        String access = signIn(clientId, "pages:read").get("access_token").asString();
 
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
         mockMvc.perform(post("/pages").header("Authorization", "Bearer " + access)
@@ -217,13 +217,13 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void updateScope_isSeparate_publishAloneCannotUpdate_updateAloneCannotPublish_fullScopeDoesBoth() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String publisher = signIn(clientId, "pages:publish").get("access_token").asText();
-        String updater = signIn(clientId, "pages:update").get("access_token").asText();
-        String reader = signIn(clientId, "pages:read").get("access_token").asText();
-        String full = signIn(clientId, null).get("access_token").asText();
+        String publisher = signIn(clientId, "pages:publish").get("access_token").asString();
+        String updater = signIn(clientId, "pages:update").get("access_token").asString();
+        String reader = signIn(clientId, "pages:read").get("access_token").asString();
+        String full = signIn(clientId, null).get("access_token").asString();
         String id = json(mockMvc.perform(post("/pages").header("Authorization", "Bearer " + publisher)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"html\":\"<p>v1</p>\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asString();
 
         for (String denied : new String[]{publisher, reader}) {
             mockMvc.perform(put("/pages/" + id).header("Authorization", "Bearer " + denied)
@@ -253,13 +253,13 @@ class OAuthIT extends PostgresTestSupport {
         String clientId = registerClient(REDIRECT);
         // A legacy grant: the three scopes that existed before pages:update.
         JsonNode tokens = signIn(clientId, "pages:publish pages:read pages:delete");
-        String id = json(mockMvc.perform(post("/pages").header("Authorization", "Bearer " + tokens.get("access_token").asText())
+        String id = json(mockMvc.perform(post("/pages").header("Authorization", "Bearer " + tokens.get("access_token").asString())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"html\":\"<p>v1</p>\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asString();
 
-        String refreshed = json(token("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asText(),
+        String refreshed = json(token("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asString(),
                 "client_id", clientId).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
-                .get("access_token").asText();
+                .get("access_token").asString();
 
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + refreshed)).andExpect(status().isOk());
         mockMvc.perform(put("/pages/" + id).header("Authorization", "Bearer " + refreshed)
@@ -328,12 +328,12 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void refreshToken_rotates_andOldOneStopsWorking() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String refresh = signIn(clientId, null).get("refresh_token").asText();
+        String refresh = signIn(clientId, null).get("refresh_token").asString();
 
         JsonNode renewed = json(token("grant_type", "refresh_token", "refresh_token", refresh, "client_id", clientId)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(renewed.get("refresh_token").asText()).isNotEqualTo(refresh);
-        mockMvc.perform(get("/pages").header("Authorization", "Bearer " + renewed.get("access_token").asText()))
+        assertThat(renewed.get("refresh_token").asString()).isNotEqualTo(refresh);
+        mockMvc.perform(get("/pages").header("Authorization", "Bearer " + renewed.get("access_token").asString()))
                 .andExpect(status().isOk());
 
         token("grant_type", "refresh_token", "refresh_token", refresh, "client_id", clientId)
@@ -343,12 +343,12 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void refreshToken_isRevokedByAPasswordChange_andForOtherClients() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String refresh = signIn(clientId, null).get("refresh_token").asText();
+        String refresh = signIn(clientId, null).get("refresh_token").asString();
         String other = registerClient(REDIRECT);
         token("grant_type", "refresh_token", "refresh_token", refresh, "client_id", other)
                 .andExpect(status().isBadRequest());
 
-        String refresh2 = signIn(clientId, null).get("refresh_token").asText();
+        String refresh2 = signIn(clientId, null).get("refresh_token").asString();
         jdbc.update("UPDATE users SET password_changed_at = ? WHERE email = ?",
                 Timestamp.from(Instant.now().plusSeconds(5)), "alice@oauth.test");
         token("grant_type", "refresh_token", "refresh_token", refresh2, "client_id", clientId)
@@ -358,7 +358,7 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void accessToken_stopsWorkingWhenTheAccountIsDeactivated() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String access = signIn(clientId, null).get("access_token").asText();
+        String access = signIn(clientId, null).get("access_token").asString();
         jdbc.update("UPDATE users SET active = false WHERE email = ?", "alice@oauth.test");
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + access)).andExpect(status().isUnauthorized());
     }
@@ -387,9 +387,9 @@ class OAuthIT extends PostgresTestSupport {
 
         JsonNode apps = connectedApps(jwt);
         assertThat(apps).hasSize(1);
-        assertThat(apps.get(0).get("name").asText()).isEqualTo("Test client");
-        assertThat(apps.get(0).get("scope").asText()).contains("pages:delete"); // latest consent wins
-        assertThat(apps.get(0).get("id").asText()).isNotBlank();
+        assertThat(apps.get(0).get("name").asString()).isEqualTo("Test client");
+        assertThat(apps.get(0).get("scope").asString()).contains("pages:delete"); // latest consent wins
+        assertThat(apps.get(0).get("id").asString()).isNotBlank();
     }
 
     @Test
@@ -403,7 +403,7 @@ class OAuthIT extends PostgresTestSupport {
                 .content("{\"email\":\"bob@oauth.test\",\"password\":\"securepass1\"}")).andExpect(status().isCreated());
         String bobJwt = json(mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"bob@oauth.test\",\"password\":\"securepass1\"}"))
-                .andReturn().getResponse().getContentAsString()).get("jwt").asText();
+                .andReturn().getResponse().getContentAsString()).get("jwt").asString();
         assertThat(connectedApps(bobJwt)).isEmpty();
     }
 
@@ -411,10 +411,10 @@ class OAuthIT extends PostgresTestSupport {
     void revoke_cutsOffAccessAndRefreshImmediately() throws Exception {
         String clientId = registerClient(REDIRECT);
         JsonNode tokens = signIn(clientId, null);
-        String access = tokens.get("access_token").asText();
+        String access = tokens.get("access_token").asString();
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
 
-        String grantId = connectedApps(jwt).get(0).get("id").asText();
+        String grantId = connectedApps(jwt).get(0).get("id").asString();
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/me/connected-apps/" + grantId)
                 .header("Authorization", "Bearer " + jwt)).andExpect(status().isNoContent());
 
@@ -422,7 +422,7 @@ class OAuthIT extends PostgresTestSupport {
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + access))
                 .andExpect(status().isUnauthorized());
         // and the app cannot get a new one
-        token("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asText(), "client_id", clientId)
+        token("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asString(), "client_id", clientId)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
         assertThat(connectedApps(jwt)).isEmpty();
     }
@@ -431,11 +431,11 @@ class OAuthIT extends PostgresTestSupport {
     void revoke_onlyAffectsThatApp_andTheUserCanAuthorizeItAgain() throws Exception {
         String appA = registerNamedClient("App A", REDIRECT);
         String appB = registerNamedClient("App B", REDIRECT);
-        String accessA = signIn(appA, null).get("access_token").asText();
-        String accessB = signIn(appB, null).get("access_token").asText();
+        String accessA = signIn(appA, null).get("access_token").asString();
+        String accessB = signIn(appB, null).get("access_token").asString();
 
         String grantA = null;
-        for (JsonNode g : connectedApps(jwt)) if (g.get("name").asText().equals("App A")) grantA = g.get("id").asText();
+        for (JsonNode g : connectedApps(jwt)) if (g.get("name").asString().equals("App A")) grantA = g.get("id").asString();
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/me/connected-apps/" + grantA)
                 .header("Authorization", "Bearer " + jwt)).andExpect(status().isNoContent());
 
@@ -443,7 +443,7 @@ class OAuthIT extends PostgresTestSupport {
         mockMvc.perform(get("/pages").header("Authorization", "Bearer " + accessB)).andExpect(status().isOk());
 
         // the revoked app can be authorized again from scratch
-        mockMvc.perform(get("/pages").header("Authorization", "Bearer " + signIn(appA, null).get("access_token").asText()))
+        mockMvc.perform(get("/pages").header("Authorization", "Bearer " + signIn(appA, null).get("access_token").asString()))
                 .andExpect(status().isOk());
         assertThat(connectedApps(jwt)).hasSize(2);
     }
@@ -451,13 +451,13 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void revoke_someoneElsesGrant_is404() throws Exception {
         signIn(registerClient(REDIRECT), null);
-        String grantId = connectedApps(jwt).get(0).get("id").asText();
+        String grantId = connectedApps(jwt).get(0).get("id").asString();
 
         mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"carol@oauth.test\",\"password\":\"securepass1\"}")).andExpect(status().isCreated());
         String carol = json(mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"carol@oauth.test\",\"password\":\"securepass1\"}"))
-                .andReturn().getResponse().getContentAsString()).get("jwt").asText();
+                .andReturn().getResponse().getContentAsString()).get("jwt").asString();
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/me/connected-apps/" + grantId)
                 .header("Authorization", "Bearer " + carol)).andExpect(status().isNotFound());
         assertThat(connectedApps(jwt)).hasSize(1);
@@ -466,8 +466,8 @@ class OAuthIT extends PostgresTestSupport {
     @Test
     void connectedApps_needAnInteractiveSession_notAnApiKeyOrAnAppToken() throws Exception {
         String clientId = registerClient(REDIRECT);
-        String access = signIn(clientId, null).get("access_token").asText();
-        String grantId = connectedApps(jwt).get(0).get("id").asText();
+        String access = signIn(clientId, null).get("access_token").asString();
+        String grantId = connectedApps(jwt).get(0).get("id").asString();
 
         mockMvc.perform(get("/me/connected-apps")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/me/connected-apps").header("X-Api-Key", "pp_oauth-admin-key")).andExpect(status().isForbidden());
