@@ -7,7 +7,15 @@
 
 pushpage gives your AI agent a "publish" button. Instead of pasting a wall of text into chat, the agent builds a proper HTML page and hands you a URL you can open, share and forget about.
 
-Jump to: [Try it](#try-it-in-30-seconds) · [Why I built this](#why-i-built-this) · [Connect your agent](#connect-your-agent) · [Self-hosting](#self-hosting) · [REST API](#rest-api)
+Jump to: [Let your agent set it up](#let-your-agent-set-it-up) · [Try it](#try-it-in-30-seconds) · [Why I built this](#why-i-built-this) · [Connect your agent](#connect-your-agent) · [Self-hosting](#self-hosting) · [REST API](#rest-api)
+
+## Let your agent set it up
+
+Don't want to read docs? Paste this into your agent:
+
+> Read https://pushpage.link/llms.txt and set up pushpage for me.
+
+It will tell you what to expect (you may be asked to approve a command, and to sign in once in your browser to keep your pages), add the MCP server and publish a test page. Self-hosting? Use your own `{APP_SERVER_URL}/llms.txt`.
 
 ## Try it in 30 seconds
 
