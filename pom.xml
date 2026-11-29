@@ -63,6 +63,12 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Jackson 2 databind is used directly (OAuthRepository and the integration tests). It used to arrive
+		     transitively through springdoc; springdoc 3.2.1 made it runtime-only, so declare it. See the Jackson 3 migration ticket. -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-databind</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
