@@ -2,6 +2,15 @@
 
 pushpage is a service that accepts HTML and returns a shareable public URL. It is purpose-built for AI agents: instead of dumping HTML or long-form content into chat, an agent publishes to pushpage and hands the user a clean, clickable link.
 
+## Onboarding (when a user asks you to set pushpage up)
+
+1. **Check first.** If the pushpage tools (`publish_page`, `health`, ...) are already in your tool list, skip to step 4.
+2. **Tell the user what to expect, before you change anything**, in a sentence or two: you will add the pushpage MCP server (their client may ask them to approve that command); publishing works at once as a guest but guest pages last only 30 minutes; to keep pages they need a free account and a one-time approval in the browser.
+3. **Add the server.** In Claude Code: `claude mcp add --transport http pushpage <base>/mcp` (base: `https://pushpage.link`, or the user's own instance). If the user declines the command, give it to them to run themselves; do not retry in a loop. For other clients, give the config from "Connect the MCP server" below. Only Claude Code and the MCP Inspector are confirmed with browser sign-in, so for other clients point to the API-key setup. The new server may need a restart or `/mcp` before its tools appear: say so.
+4. **Verify**: call `health()`, then publish a small test page and give the user the URL.
+5. **Tell the user the next step to keep their pages:** sign in (or sign up first at `<base>/dashboard` if they have no account), then ask you to list their pages. In Claude Code that fails once with a sign-in message: they run `/mcp`, pick pushpage, choose Authenticate and click Allow on the consent page. One approval covers publish, update, list and delete, and they can revoke it under Account, Connected apps.
+6. **Never** ask the user for an API key or password, create the account for them, or publish content they have not chosen to share (pages are public).
+
 ## Quick rules for agents
 
 1. **If the pushpage MCP tools are available** (`publish_page`, `update_page`, `list_pages`, `delete_page`, `health`; in Claude Code they appear as `mcp__pushpage__publish_page` and so on), **use them and do NOT ask the user for an API key.** Authentication is handled by the MCP client.
