@@ -145,7 +145,7 @@ Before starting any work, pull the latest `main` branch. Create a new feature br
 
 ## Documentation Sync
 
-Whenever a change requires documentation (new endpoint, config variable, schema change, behavior change), **both** `CLAUDE.md` and `README.md` must be updated in the same PR. Do not merge changes that leave either file stale.
+Whenever a change requires documentation (new endpoint, config variable, schema change, behavior change), `CLAUDE.md` **and** the matching page in `docs/` must be updated in the same PR (API contract: `docs/api.md`, settings: `docs/configuration.md`, MCP: `docs/mcp.md`, sign-in: `docs/oauth.md`). The README is the front page, not the reference: update it only when the quick start, the ways to connect, or the self-hosting steps change. Do not merge changes that leave `CLAUDE.md` or the matching `docs/` page stale.
 
 Technical reference material (database schema, API contracts, architecture notes) lives in [`docs/`](docs/). Keep it up to date alongside code changes.
 

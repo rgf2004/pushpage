@@ -106,17 +106,19 @@ docker compose down -v   # stop and wipe all pages and metadata
 
 ### First run (operators)
 
-On first run, if the database has no users, the service creates an `admin` user and logs its API key **once**:
+On first run, if the database has no users, the service creates an admin account and logs its credentials **once**. Find them with `docker compose logs publisher`:
 
 ```
 ==============================================================
-No admin user found — bootstrap admin created.
-API Key: pp_abc123...
-Copy this key now. It will NOT appear again after restart.
+No users found — bootstrap admin created.
+Email    : admin@pushpage.link
+Password : <random>
+API Key  : pp_abc123...
+Copy these credentials now. They will NOT appear again.
 ==============================================================
 ```
 
-Copy it. This key is for you as the operator (administering the instance, scripts, headless setups). Everyone else connects through MCP as described above.
+Copy all three. Sign in at `/dashboard` with the email and password. The API key (named "Bootstrap key") is for you as the operator: scripts, headless setups, administering the instance. You can create more named keys any time under Account, API keys.
 
 Try it from a script:
 
@@ -127,48 +129,21 @@ curl -X POST http://localhost:8080/api/pages \
   -d '{"html": "<html><head><title>My Report</title></head><body><h1>Hello</h1></body></html>"}'
 ```
 
-You get `{ "url": "http://localhost:8080/pages/a1b2c3d4.html", "id": "a1b2c3d4" }` back. Open the URL: that's your page. (`POST /api/pages` also works with no key; those are guest pages that expire after 30 minutes.)
+You get `{ "url": "http://localhost:8080/pages/a1b2c3d4.html", "id": "a1b2c3d4", ... }` back. Open the URL: that's your page. (`POST /api/pages` also works with no key; those are guest pages that expire after 30 minutes.)
 
-**Separate keys for separate agents or users?** Create a dedicated user. Regular users only see their own pages; admins see everything.
+**Everyone else** signs up at `/dashboard`, then connects their agent through MCP (see [Connect your agent](#connect-your-agent)) or creates their own named API key under Account. Regular users only see their own pages. As admin you manage people on the dashboard's Users tab: promote, deactivate, or generate a one-time password-reset link.
 
-```bash
-curl -X POST http://localhost:8080/api/admin/users \
-  -H "X-Api-Key: pp_abc123..." \
-  -H "Content-Type: application/json" \
-  -d '{"username": "myagent", "email": "agent@example.com", "admin": false}'
-```
+### Good to know
 
-The response includes an `api_key`. Save it, it's only shown once.
-
-### Database
-
-PostgreSQL, started for you by `docker-compose.yml` (`postgres:17-alpine`). To use your own instead, set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in `.env`. Reference: [`docs/configuration.md`](docs/configuration.md).
-
-### Security in one paragraph
-
-Published pages are served with `Content-Security-Policy: sandbox` (no `allow-same-origin`), so a page can't touch the dashboard session or call the API on a viewer's behalf. The dashboard can't be framed, login and sign-up are rate-limited per IP, and dot-prefixed paths like `/.env` are never served. Behind a reverse proxy or tunnel, set `TRUSTED_PROXIES` (and `REAL_IP_HEADER`) so rate limits see the real client IP. Details: [`docs/configuration.md`](docs/configuration.md#security-hardening-nginx).
+- **Database:** PostgreSQL, started for you by `docker-compose.yml`. To use your own, set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in `.env` ([`docs/configuration.md`](docs/configuration.md#database-variables)).
+- **Security:** published pages are sandboxed so they can't touch the dashboard session or call the API as a viewer. Behind a reverse proxy or tunnel, set `TRUSTED_PROXIES` (and `REAL_IP_HEADER`) so rate limits see the real client IP. The rest is in [`docs/configuration.md`](docs/configuration.md#security-hardening-nginx).
 
 ## REST API
 
-Agents should use [MCP](#connect-your-agent). The REST API is for scripts, CI and integrations that don't speak MCP. Everything lives under `/api`, and most calls need an API key (`X-Api-Key: <key>` or `Authorization: Bearer <key>`).
+Agents should use [MCP](#connect-your-agent). The REST API is for scripts, CI and integrations that don't speak MCP: everything lives under `/api`, and most calls take an API key (`X-Api-Key: <key>` or `Authorization: Bearer <key>`). Publishing, updating a page in place, listing and deleting are all there.
 
-| Method | Path | Auth | What it does |
-|--------|------|------|--------------|
-| `POST` | `/api/pages` | Optional | Publish HTML (JSON or file upload), returns `{ url, id }` |
-| `PUT` | `/api/pages/{id}` | User | Replace a page's HTML (and title), keeping the same id and URL; owner or admin only, expiry restarts |
-| `POST` | `/api/oauth/register`, `/api/oauth/token` | None | OAuth for MCP browser sign-in (see `docs/oauth.md`) |
-| `GET` | `/api/health` | None | Health check |
-| `GET` | `/api/admin/health` | Admin | Runtime stats (version, uptime, page counts, storage, user counts) |
-| `GET` | `/api/config` | None | Public frontend config (enabled feature flags) |
+The full reference is in [`docs/api.md`](docs/api.md) and in the Swagger UI at `/api/swagger-ui/index.html`.
 
-The full reference (page management, admin endpoints, schemas) is in the Swagger UI at `/api/swagger-ui/index.html`, and in [`docs/api.md`](docs/api.md).
+## Contributing
 
-## Contributing / local development
-
-Build from source and run locally:
-
-```bash
-docker compose -f docker-compose.dev.yml up -d --build
-```
-
-That starts PostgreSQL (on tmpfs, so nothing persists between restarts) next to the publisher. Project layout and conventions are in [`CLAUDE.md`](CLAUDE.md).
+Build from source with `docker compose -f docker-compose.dev.yml up -d --build` (PostgreSQL on tmpfs, so nothing persists between restarts). Project layout and conventions are in [`CLAUDE.md`](CLAUDE.md).
