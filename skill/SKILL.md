@@ -24,7 +24,7 @@ Pushpage is a service that accepts HTML and returns a public URL. Use it in two 
 
 The MCP client handles authentication, so **do not ask the user for an API key** when the MCP tools are available.
 
-- **Guest by default.** `publish_page` works with no account (the page expires after 30 minutes). The result then contains `guest_mode: true` and a `message`: include its sign-in guidance in your reply so the user knows how to get permanent pages.
+- **Guest by default.** `publish_page` works with no account (the page expires after 30 minutes). The result then contains `guest_mode: true` and a `message`: include its sign-in guidance in your reply so the user knows how to get permanent pages. Publishing never prompts for sign-in, so pages that are only published silently expire after 30 minutes: if the user wants to keep a page, first ask them to sign in (calling `list_pages` triggers the prompt), then publish.
 - **Sign-in prompt.** `list_pages`, `update_page` and `delete_page` need an account. On `{BASE_URL}/mcp` the first such call makes the server answer `401`; in Claude Code it fails once with `MCP server "pushpage" needs you to sign in again (run /mcp to re-authenticate)`. Tell the user to run `/mcp`, pick pushpage and choose Authenticate, then retry once; do not loop. Other clients show their own sign-in (Connect) prompt or a plain `401` / `403 insufficient_scope`: ask the user to complete the browser sign-in (or remove and re-add the pushpage app if a permission such as update is missing), then retry once. One approval covers publish, update, list and delete.
 - **Not connected yet?** Offer to connect it: `claude mcp add --transport http pushpage https://pushpage.link/mcp` (browser sign-in), or `.../mcp-guest` to try it with no account. Only Claude Code and the MCP Inspector are confirmed to work with browser sign-in; for other clients without sign-in support, an API key in the `X-Api-Key` header is the alternative.
 - Only fall through to the REST API (curl, below) when the MCP tools are not available and cannot be connected.
@@ -96,6 +96,8 @@ Since the content will be viewed in a browser, write clean, self-contained HTML.
 - Include a `<title>` tag — it shows in the browser tab
 - Make it responsive: `<meta name="viewport" content="width=device-width, initial-scale=1">`
 - Keep it standalone — no references to local files
+- **Pages are sandboxed.** A published page runs in an opaque origin (`Content-Security-Policy: sandbox`): scripts, forms, popups and modals work, but `localStorage`, `sessionStorage` and cookies throw a `SecurityError`, and the page cannot call the pushpage API as the viewer. Keep state in memory (or in the URL hash) and do not rely on browser storage.
+- **A small bar is added at the top of every page** (pushpage name, "Publish yours", "Report", a dismiss button). If the page has its own fixed top header, leave some top spacing so it is not hidden behind the bar.
 
 **Minimal example:**
 ```html
@@ -132,7 +134,7 @@ curl -s https://pushpage.link/api/pages \
   -H "X-Api-Key: $PUSHPAGE_API_KEY"
 ```
 
-Returns an array of page objects with `id`, `title`, `created_at`, and `url`. Regular users see only their own pages; admins see all.
+Returns an array of page objects with `id`, `title`, `url`, `created_at`, and `expires_at`. Regular users see only their own pages; admins see all.
 
 ### Update a page
 
@@ -190,6 +192,7 @@ If a connection error occurs (not a 401/403), mention that the pushpage service 
 
 `POST /api/pages` is rate-limited. Authenticated users are limited by user ID; guest requests are limited by IP. Admin users are exempt.
 
+- `update_page` (`PUT /api/pages/{id}`) counts toward the same limit.
 - Defaults: **10 requests per minute** for authenticated users, **5 per minute** for guests (by IP)
 - When exceeded: `429 Too Many Requests` with a `Retry-After` header (seconds to wait)
 - All publish responses include: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (epoch seconds)
