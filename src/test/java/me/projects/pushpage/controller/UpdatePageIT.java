@@ -1,6 +1,5 @@
 package me.projects.pushpage.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import me.projects.pushpage.PostgresTestSupport;
 import me.projects.pushpage.TestUsers;
 import me.projects.pushpage.filter.ApiKeyAuthFilter;
@@ -23,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,7 +79,7 @@ class UpdatePageIT extends PostgresTestSupport {
                 .content(JSON.writeValueAsString(Map.of("html", html, "title", "First")));
         if (key != null) req = req.header("X-Api-Key", key);
         String body = mockMvc.perform(req).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return JSON.readTree(body).get("id").asText();
+        return JSON.readTree(body).get("id").asString();
     }
 
     ResultActions update(String id, String key, String html) throws Exception {
