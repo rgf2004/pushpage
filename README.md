@@ -2,6 +2,7 @@
 
 [![rgf2004/pushpage MCP server](https://glama.ai/mcp/servers/rgf2004/pushpage/badges/score.svg)](https://glama.ai/mcp/servers/rgf2004/pushpage)
 [![mcptry](https://mcptry.com/badge/io.github.rgf2004/pushpage)](https://mcptry.com/servers/io.github.rgf2004/pushpage)
+[![MCP Index](https://boternity.com/mcp-index/badge.svg?name=io.github.rgf2004%2Fpushpage)](https://boternity.com/mcp-index/server?name=io.github.rgf2004%2Fpushpage)
 
 **Publish HTML. Get a link.**
 
