@@ -1,14 +1,13 @@
 # OAuth sign-in for the hosted MCP endpoint
 
-MCP clients that implement the [MCP authorization spec](https://modelcontextprotocol.io/specification/draft/basic/authorization) (OAuth 2.1 with PKCE and dynamic client registration) can connect to pushpage with a browser sign-in instead of a copied API key. This is the recommended way to connect an agent (priority: MCP with browser sign-in, then MCP as a guest, then MCP with an API key for headless/CI setups, then the REST API for scripts). Only Claude Code and the MCP Inspector are confirmed to work with the flow so far; other clients that implement the spec should, but are untested. Use `https://pushpage.link/mcp` (plain), not `/mcp/signin`.
+MCP clients that implement the [MCP authorization spec](https://modelcontextprotocol.io/specification/draft/basic/authorization) (OAuth 2.1 with PKCE and dynamic client registration) can connect to pushpage with a browser sign-in instead of a copied API key. This is the recommended way to connect an agent (priority: MCP with browser sign-in, then MCP as a guest, then MCP with an API key for headless/CI setups, then the REST API for scripts). Only Claude Code and the MCP Inspector are confirmed to work with the flow so far; other clients that implement the spec should, but are untested. Use `https://pushpage.link/mcp`.
 
 | Endpoint | Behavior |
 |----------|----------|
 | `https://pushpage.link/mcp` | Lazy authentication. Anonymous callers can initialize, list tools and use `publish_page` and `health` (guest mode). A call to `list_pages`, `update_page` or `delete_page` without a credential gets `401` with the discovery pointer, which makes the client open the browser sign-in and retry. `X-Api-Key` / `Authorization: Bearer pp_...` work as before, with no OAuth challenge. |
 | `https://pushpage.link/mcp-guest` | Always a guest, whatever the client sends: any key or token is dropped. The URL to give people for trying it with no account. |
-| `https://pushpage.link/mcp/signin` | The same MCP server, but only for signed-in callers. Without a valid credential it answers `401` with a `WWW-Authenticate` header pointing at the discovery document, which is what makes the client open the browser. |
 
-`/mcp/signin` is deprecated: it stays unchanged until real clients are confirmed with lazy authentication on `/mcp`, then it is removed.
+`/mcp/signin` (the earlier sign-in-only URL) is retired: nginx answers it with a `308` redirect to `/mcp`, so older installs keep working. It carries no logic of its own any more.
 
 ## Lazy authentication on `/mcp`
 
@@ -45,14 +44,14 @@ sequenceDiagram
     autonumber
     actor U as User
     participant C as MCP client<br/>(Claude Code, Cursor...)
-    participant G as /mcp/signin<br/>(MCP gateway)
+    participant G as /mcp<br/>(MCP gateway)
     participant B as Browser<br/>(/oauth/authorize)
     participant P as Publisher<br/>(OAuth server + API)
 
     Note over C,G: First connection, no token yet
     C->>G: initialize
     G-->>C: 401 + WWW-Authenticate: resource_metadata=...
-    C->>P: GET /.well-known/oauth-protected-resource/mcp/signin
+    C->>P: GET /.well-known/oauth-protected-resource/mcp
     P-->>C: resource + authorization server
     C->>P: GET /.well-known/oauth-authorization-server
     P-->>C: authorize, token and register endpoints, PKCE S256
@@ -88,16 +87,16 @@ sequenceDiagram
     P-->>C: new access token + new refresh token (old one is dead)
 ```
 
-**Where each URL fits:** `/mcp-guest` (always keyless) skips all of this. `/mcp` starts the flow above only when a protected tool is called without a credential (step 1 is then that `401`, with `/.well-known/oauth-protected-resource/mcp`); `/mcp/signin` starts it on any call (deprecated). An OAuth token can only publish, update, list and delete pages; admin, API-key management and issuing more tokens return `403`.
+**Where each URL fits:** `/mcp-guest` (always keyless) skips all of this. `/mcp` starts the flow above only when a protected tool is called without a credential (step 1 is then that `401`, with `/.well-known/oauth-protected-resource/mcp`). An OAuth token can only publish, update, list and delete pages; admin, API-key management and issuing more tokens return `403`.
 
 The same flow in words:
 
-1. The client calls `/mcp/signin`, gets `401` with `resource_metadata="…/.well-known/oauth-protected-resource/mcp/signin"`.
+1. The client calls a protected tool on `/mcp` without a credential, gets `401` with `resource_metadata="…/.well-known/oauth-protected-resource/mcp"`.
 2. It reads the protected-resource metadata, then the authorization-server metadata at `/.well-known/oauth-authorization-server`.
 3. It registers itself at `POST /api/oauth/register` (RFC 7591) and receives a `client_id`.
 4. It opens `/oauth/authorize?...&code_challenge=…&code_challenge_method=S256` in the browser. The page checks the client and redirect URI, signs the user in with their existing email and password (or reuses the dashboard session), and asks them to allow the app.
 5. The browser returns to the client's redirect URI with a one-time `code`; the client exchanges it at `POST /api/oauth/token` (with the PKCE `code_verifier`) for an access token and a refresh token.
-6. The client calls `/mcp/signin` with `Authorization: Bearer <access token>`.
+6. The client calls `/mcp` with `Authorization: Bearer <access token>`.
 
 ## Design
 
@@ -115,7 +114,6 @@ All under `/api` except the discovery documents and the consent page, which ngin
 | Method | Path | Auth |
 |--------|------|------|
 | `GET` | `/.well-known/oauth-protected-resource/mcp` (→ `/api/oauth/protected-resource/mcp`), `resource` = `<base>/mcp` | none |
-| `GET` | `/.well-known/oauth-protected-resource/mcp/signin` (→ `/api/oauth/protected-resource`), `resource` = `<base>/mcp/signin` | none |
 | `GET` | `/.well-known/oauth-authorization-server` (→ `/api/oauth/metadata`) | none |
 | `POST` | `/api/oauth/register` | none, rate-limited per IP (`RATE_LIMIT_SIGNUP_RPM`) |
 | `GET` | `/oauth/authorize` | the consent page (static HTML, `noindex`) |

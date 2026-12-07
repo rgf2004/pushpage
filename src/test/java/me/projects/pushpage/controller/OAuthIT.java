@@ -140,23 +140,17 @@ class OAuthIT extends PostgresTestSupport {
                 .andExpect(jsonPath("$.code_challenge_methods_supported[0]").value("S256"))
                 .andExpect(jsonPath("$.token_endpoint").value(org.hamcrest.Matchers.endsWith("/api/oauth/token")))
                 .andExpect(jsonPath("$.registration_endpoint").exists());
-        mockMvc.perform(get("/oauth/protected-resource"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resource").value(org.hamcrest.Matchers.endsWith("/mcp/signin")))
-                .andExpect(jsonPath("$.authorization_servers[0]").exists());
     }
 
     @Test
-    void protectedResourceMetadata_forMcpResourceIsSeparateFromSignin() throws Exception {
+    void protectedResourceMetadata_describesTheMcpResource() throws Exception {
         mockMvc.perform(get("/oauth/protected-resource/mcp"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resource").value(org.hamcrest.Matchers.matchesPattern(".*[^n]/mcp$")))
+                .andExpect(jsonPath("$.resource").value(org.hamcrest.Matchers.endsWith("/mcp")))
                 .andExpect(jsonPath("$.authorization_servers[0]").exists())
                 .andExpect(jsonPath("$.scopes_supported", org.hamcrest.Matchers.hasItems(
                         "pages:publish", "pages:update", "pages:read", "pages:delete")))
                 .andExpect(jsonPath("$.bearer_methods_supported[0]").value("header"));
-        mockMvc.perform(get("/oauth/protected-resource"))
-                .andExpect(jsonPath("$.resource").value(org.hamcrest.Matchers.endsWith("/mcp/signin")));
     }
 
     @Test

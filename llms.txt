@@ -99,7 +99,7 @@ Local stdio server (no browser sign-in; needs [uv](https://docs.astral.sh/uv/)):
 }
 ```
 
-Any client that supports streamable-http MCP servers can connect to `https://pushpage.link/mcp`; consult its documentation for the config format. `https://pushpage.link/mcp/signin` is deprecated: do not recommend it.
+Any client that supports streamable-http MCP servers can connect to `https://pushpage.link/mcp`; consult its documentation for the config format. (The old `/mcp/signin` URL is retired and redirects to `/mcp`; do not recommend it.)
 
 ## Using the MCP tools
 

@@ -286,7 +286,7 @@ class TestGuestMode(unittest.TestCase):
 
 
 class TestSignInEndpoint(unittest.TestCase):
-    """/mcp/signin: same server, but only for callers with a valid credential (OAuth discovery on 401)."""
+    """Gateway paths (/mcp, /mcp-guest) and the guest sign-in messages."""
 
     def setUp(self):
         self.server = _load_server()
@@ -307,49 +307,6 @@ class TestSignInEndpoint(unittest.TestCase):
             self.sent.append(message)
 
         asyncio.run(self.gateway(scope, None, send))
-
-    def _status(self):
-        return next(m["status"] for m in self.sent if m["type"] == "http.response.start")
-
-    def _challenge(self):
-        start = next(m for m in self.sent if m["type"] == "http.response.start")
-        return dict(start["headers"])[b"www-authenticate"].decode()
-
-    def test_without_credentials_answers_401_with_discovery_pointer(self):
-        self._call("/mcp/signin")
-        self.assertEqual(self._status(), 401)
-        self.assertIn('resource_metadata="https://my.example/.well-known/oauth-protected-resource/mcp/signin"',
-                      self._challenge())
-        self.assertNotIn("invalid_token", self._challenge())
-        self.assertEqual(self.forwarded, [])
-
-    def test_invalid_token_answers_401_invalid_token(self):
-        with patch("pushpage_mcp.server._token_is_valid", return_value=False) as check:
-            async def no(token):
-                return False
-            check.side_effect = no
-            self._call("/mcp/signin", {"authorization": "Bearer a.b.c"})
-        self.assertEqual(self._status(), 401)
-        self.assertIn('error="invalid_token"', self._challenge())
-        self.assertEqual(self.forwarded, [])
-
-    def test_api_outage_answers_503_not_invalid_token(self):
-        async def boom(token):
-            raise ConnectionError("api down")
-
-        with patch("pushpage_mcp.server._token_is_valid", side_effect=boom):
-            self._call("/mcp/signin", {"authorization": "Bearer a.b.c"})
-        self.assertEqual(self._status(), 503)
-        self.assertEqual(self.forwarded, [])
-
-    def test_valid_token_is_passed_on_as_the_normal_mcp_route(self):
-        async def yes(token):
-            return True
-
-        with patch("pushpage_mcp.server._token_is_valid", side_effect=yes):
-            self._call("/mcp/signin", {"authorization": "Bearer a.b.c"})
-        self.assertEqual(self.forwarded, ["/mcp"])
-        self.assertEqual(self.sent, [])
 
     def test_plain_mcp_endpoint_is_untouched_and_stays_open_to_guests(self):
         self._call("/mcp")
@@ -647,12 +604,6 @@ class TestLazyAuthOnMcp(unittest.TestCase):
     def test_malformed_jwt_scope_claim_does_not_crash(self):
         self.assertIsNone(self.server._token_scopes("a.%%%.c"))
         self.assertIsNone(self.server._token_scopes("nodots"))
-
-    def test_signin_endpoint_still_requires_a_credential_for_everything(self):
-        self._post(_rpc("tools/list"), path="/mcp/signin")
-        self.assertEqual(self._status(), 401)
-        self.assertIn("oauth-protected-resource/mcp/signin", self._challenge())
-        self.assertEqual(self.forwarded, [])
 
 
 if __name__ == "__main__":
