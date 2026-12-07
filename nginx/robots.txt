@@ -2,5 +2,6 @@ User-agent: *
 Disallow: /dashboard
 Disallow: /api/
 Disallow: /oauth/
+Disallow: /mcp
 
 Sitemap: https://pushpage.link/sitemap.xml
