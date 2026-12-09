@@ -5,7 +5,9 @@
 #
 # Run it after the release is out: the PyPI package for that version must exist, and the
 # production site must already serve the icons listed in server.json (deploy first).
-# Log in once beforehand with:  mcp-publisher login github
+# The script logs in to GitHub itself right before publishing (the registry token is short-lived, so an
+# earlier login is usually expired): it prints a code, you approve it in the browser, and it continues once
+# you have. Set SKIP_LOGIN=1 to reuse a token you just obtained with `mcp-publisher login github`.
 # The checked-in server.json keeps a placeholder version; this stamps the real one into a temporary copy.
 set -euo pipefail
 
@@ -36,4 +38,9 @@ cd "$WORK"
 mcp-publisher validate server.json
 read -r -p "Publish io.github.rgf2004/pushpage@$VERSION to the MCP Registry? [y/N] " answer
 [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "Aborted."; exit 1; }
+
+if [[ "${SKIP_LOGIN:-}" != "1" ]]; then
+  echo "Logging in to the MCP Registry with GitHub (approve the code in your browser; this waits for you)..."
+  mcp-publisher login github || { echo "Login failed, nothing was published." >&2; exit 1; }
+fi
 mcp-publisher publish

@@ -138,11 +138,10 @@ PUSHPAGE_API_KEY=pp_your_key_here PUSHPAGE_URL=https://pushpage.link python mcp/
 `server.json` describes the server (hosted endpoint, PyPI package, icons) for the [official MCP Registry](https://registry.modelcontextprotocol.io). Each registry version is published once, so every release needs its own publish. After a release is out, **deploy it first** (the icons in `server.json` are served by the nginx image from `/static/`), then:
 
 ```bash
-mcp-publisher login github          # once
-scripts/publish-registry.sh 1.9.0   # the release version, without the leading v
+scripts/publish-registry.sh 1.9.0   # the release version, without the leading v; logs in to GitHub first and waits for you to approve it
 ```
 
-The script refuses to continue unless that version of `pushpage-mcp` is on PyPI and every icon URL in `server.json` answers `200`, stamps the version into a temporary copy (the checked-in `server.json` keeps a placeholder, the PyPI workflow stamps its own copy), validates it, and asks before publishing. Directories such as mcptry read the registry entry, so the icon appears there after the next publish.
+The script refuses to continue unless that version of `pushpage-mcp` is on PyPI and every icon URL in `server.json` answers `200`, stamps the version into a temporary copy (the checked-in `server.json` keeps a placeholder, the PyPI workflow stamps its own copy), validates it, asks before publishing, then runs `mcp-publisher login github` (you approve a code in the browser; the script waits) and publishes straight after, because the registry token is short-lived. `SKIP_LOGIN=1` skips the login step. Directories such as mcptry read the registry entry, so the icon appears there after the next publish.
 
 ### Storing your API key
 
