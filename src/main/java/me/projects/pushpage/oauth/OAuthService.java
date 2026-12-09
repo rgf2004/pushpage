@@ -65,12 +65,7 @@ public class OAuthService {
         return serverUrl.replaceAll("/+$", "");
     }
 
-    /** Metadata for the {@code /mcp/signin} resource (RFC 9728: resource must equal the URL the client connects to). */
-    public Map<String, Object> protectedResourceMetadata() {
-        return protectedResourceMetadata("/mcp/signin");
-    }
-
-    /** Metadata for another MCP resource path, for example {@code /mcp} (lazy authentication). */
+    /** Metadata for an MCP resource path, for example {@code /mcp} (RFC 9728: resource must equal the URL the client connects to). */
     public Map<String, Object> protectedResourceMetadata(String resourcePath) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("resource", base() + resourcePath);

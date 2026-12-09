@@ -48,12 +48,6 @@ public class OAuthController {
         this.authContext = authContext;
     }
 
-    @Operation(summary = "Protected resource metadata (RFC 9728)", description = "Public. Served at /.well-known/oauth-protected-resource/mcp/signin.")
-    @GetMapping("/protected-resource")
-    public Map<String, Object> protectedResource() {
-        return oauth.protectedResourceMetadata();
-    }
-
     @Operation(summary = "Protected resource metadata for /mcp (RFC 9728)", description = "Public. Served at /.well-known/oauth-protected-resource/mcp.")
     @GetMapping("/protected-resource/mcp")
     public Map<String, Object> protectedResourceMcp() {

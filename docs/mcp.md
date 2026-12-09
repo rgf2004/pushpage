@@ -46,20 +46,19 @@ In the compose files `PUSHPAGE_PUBLIC_URL` is set from `APP_SERVER_URL`, so a se
 
 ## Signing in with the browser (OAuth)
 
-`https://pushpage.link/mcp` uses lazy authentication: anonymous callers get `initialize`, `tools/list`, `publish_page` and `health` (guest mode); calling `list_pages`, `update_page` or `delete_page` without a credential makes the server answer `401` with a pointer to the OAuth discovery document, so a client that supports the MCP authorization flow opens the browser, you sign in with your pushpage account and allow it, and the call is retried with no API key copied. An API key (`X-Api-Key` or `Authorization: Bearer pp_...`) keeps working with no OAuth challenge. `https://pushpage.link/mcp/signin` (deprecated, to be removed once clients are confirmed on `/mcp`) asks for sign-in on every call. Access is limited to publishing, updating, listing and deleting your pages. See [oauth.md](oauth.md) for the flow and its security model.
+`https://pushpage.link/mcp` uses lazy authentication: anonymous callers get `initialize`, `tools/list`, `publish_page` and `health` (guest mode); calling `list_pages`, `update_page` or `delete_page` without a credential makes the server answer `401` with a pointer to the OAuth discovery document, so a client that supports the MCP authorization flow opens the browser, you sign in with your pushpage account and allow it, and the call is retried with no API key copied. An API key (`X-Api-Key` or `Authorization: Bearer pp_...`) keeps working with no OAuth challenge. The former `/mcp/signin` URL is retired and redirects to `/mcp`. Access is limited to publishing, updating, listing and deleting your pages. See [oauth.md](oauth.md) for the flow and its security model.
 
 ### One-click install links
 
-<!-- The Cursor/VS Code links on the guide page contain /mcp/signin in encoded form (base64 / percent-encoding); see below for how to regenerate them. -->
 
-The dashboard (Account, Connected apps) and the [MCP setup guide](https://pushpage.link/guides/mcp-server-publish-html) offer "Add to Cursor" and "Add to VS Code" buttons that add `<origin>/mcp/signin` with no key in the link. Formats, from the vendors' documentation:
+The dashboard (Account, Connected apps) and the [MCP setup guide](https://pushpage.link/guides/mcp-server-publish-html) offer "Add to Cursor" and "Add to VS Code" buttons that add `<origin>/mcp` with no key in the link. Formats, from the vendors' documentation:
 
 | Client | Link | Source |
 |--------|------|--------|
-| Cursor | `cursor://anysphere.cursor-deeplink/mcp/install?name=pushpage&config=<base64 of {"url":"<origin>/mcp/signin"}>` | https://cursor.com/docs/context/mcp/install-links |
-| VS Code | `vscode:mcp/install?<encodeURIComponent of {"name":"pushpage","type":"http","url":"<origin>/mcp/signin"}>` (Insiders: `vscode-insiders:`); web wrapper `https://vscode.dev/redirect?url=<encoded vscode: URL>` | https://code.visualstudio.com/api/extension-guides/ai/mcp |
+| Cursor | `cursor://anysphere.cursor-deeplink/mcp/install?name=pushpage&config=<base64 of {"url":"<origin>/mcp"}>` | https://cursor.com/docs/context/mcp/install-links |
+| VS Code | `vscode:mcp/install?<encodeURIComponent of {"name":"pushpage","type":"http","url":"<origin>/mcp"}>` (Insiders: `vscode-insiders:`); web wrapper `https://vscode.dev/redirect?url=<encoded vscode: URL>` | https://code.visualstudio.com/api/extension-guides/ai/mcp |
 
-The dashboard builds them in JS from `MCP_SIGNIN_URL`, so a self-hosted instance links to itself. Static pages hard-code the pushpage.link URL (update them with the `/mcp/signin` flip, see CLAUDE.md). To regenerate the Cursor payload after the URL changes: `node -e 'const U="https://pushpage.link/mcp/signin";console.log(btoa(JSON.stringify({url:U})))'` (decodes to `{"url":"https://pushpage.link/mcp/signin"}`); the VS Code one is `encodeURIComponent(JSON.stringify({name:"pushpage",type:"http",url:U}))`. Claude Code and Claude Desktop have no documented install deep link; Claude Code uses `claude mcp add --transport http pushpage <origin>/mcp/signin`.
+The dashboard builds them in JS from `MCP_URL`, so a self-hosted instance links to itself. Static pages hard-code the pushpage.link URL (the guide has the Cursor base64 and VS Code percent-encoded links, the README the double-encoded VS Code one). To regenerate the Cursor payload after the URL changes: `node -e 'const U="https://pushpage.link/mcp";console.log(btoa(JSON.stringify({url:U})))'` (decodes to `{"url":"https://pushpage.link/mcp"}`); the VS Code one is `encodeURIComponent(JSON.stringify({name:"pushpage",type:"http",url:U}))`. Claude Code and Claude Desktop have no documented install deep link; Claude Code uses `claude mcp add --transport http pushpage <origin>/mcp`.
 
 ## Connecting
 
@@ -75,7 +74,7 @@ Publishing works at once as a guest (30-minute pages, no prompt). To sign in, as
 
 ### Other clients
 
-Any client that supports MCP sign-in (OAuth) can connect to `http://your-domain/mcp` with the URL alone. Only Claude Code and the MCP Inspector are confirmed so far; for Cursor, VS Code, Claude Desktop and others you can try the one-click links above (they add the deprecated `/mcp/signin` and are not yet verified with sign-in), or the API-key configurations below, which are the dependable path.
+Any client that supports MCP sign-in (OAuth) can connect to `http://your-domain/mcp` with the URL alone. Only Claude Code and the MCP Inspector are confirmed so far; for Cursor, VS Code, Claude Desktop and others you can try the one-click links above (they add `/mcp` and are not yet verified with sign-in), or the API-key configurations below, which are the dependable path.
 
 ### Headless / CI setups (with an API key)
 

@@ -860,7 +860,7 @@
                     <a class="btn btn-secondary btn-sm" id="mcp-install-cursor" href="#">Add to Cursor</a>
                     <a class="btn btn-secondary btn-sm" id="mcp-install-vscode" href="#">Add to VS Code</a>
                 </div>
-                <div class="mcp-hint" style="margin-top:8px">These buttons add the sign-in endpoint <code>/mcp/signin</code> (deprecated; it asks you to sign in on first use). Not yet verified in Cursor or VS Code. No key is in the link; the app asks you to confirm.</div>
+                <div class="mcp-hint" style="margin-top:8px">These buttons add <code>/mcp</code>, which asks you to sign in on first use. Not yet verified in Cursor or VS Code. No key is in the link; the app asks you to confirm.</div>
                 <div class="mcp-hint">Confirmed with Claude Code and the MCP Inspector. For other apps the API-key setup under Headless / CI is the dependable path; apps that support MCP sign-in can try <code id="mcp-signin-url"></code> as the server URL.</div>
                 <div class="mcp-guest">
                     <p style="margin-bottom:8px"><strong>Just trying it?</strong> No account needed. Guest mode lets <code>publish_page</code> work, never asks you to sign in, and pages last 30 minutes:</p>
@@ -1062,8 +1062,6 @@ let jwt = '';
 // MCP setup snippets (Account tab): the key lives only in this variable, never stored.
 const MCP_URL = location.origin + '/mcp';
 const MCP_GUEST_URL = location.origin + '/mcp-guest';
-// Only the one-click Cursor / VS Code install links use this until lazy auth on /mcp is confirmed with those clients.
-const MCP_SIGNIN_URL = location.origin + '/mcp/signin';
 const MCP_KEY_PLACEHOLDER = 'pp_your_key_here';
 let mcpKey = null;
 let connectedAppCount = null;   // null = still loading, -1 = request failed (unknown), else the number of apps
@@ -1872,9 +1870,9 @@ document.getElementById('mcp-signin-url').textContent = MCP_URL;
 // One-click install deep links. Formats from the vendors' docs (Cursor: cursor.com/docs/context/mcp/install-links,
 // VS Code: code.visualstudio.com/api/extension-guides/ai/mcp). No credentials are embedded.
 document.getElementById('mcp-install-cursor').href = 'cursor://anysphere.cursor-deeplink/mcp/install?name=pushpage&config='
-    + encodeURIComponent(btoa(JSON.stringify({ url: MCP_SIGNIN_URL })));
+    + encodeURIComponent(btoa(JSON.stringify({ url: MCP_URL })));
 document.getElementById('mcp-install-vscode').href = 'vscode:mcp/install?'
-    + encodeURIComponent(JSON.stringify({ name: 'pushpage', type: 'http', url: MCP_SIGNIN_URL }));
+    + encodeURIComponent(JSON.stringify({ name: 'pushpage', type: 'http', url: MCP_URL }));
 document.getElementById('mcp-signin-copy-btn').addEventListener('click', () => {
     navigator.clipboard.writeText(document.getElementById('mcp-signin-code').textContent)
         .then(() => toast('Copied.'), () => toast('Could not copy.', 'error'));

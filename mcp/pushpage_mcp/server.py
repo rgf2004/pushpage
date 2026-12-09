@@ -343,12 +343,10 @@ def health() -> dict:
         return r.json()
 
 
-# ── Browser sign-in endpoint (OAuth) ──────────────────────────────────────────
+# ── Gateway helpers (OAuth) ───────────────────────────────────────────────────
 
-_SIGNIN_PATH = "/mcp/signin"
 _GUEST_PATH = "/mcp-guest"
 _CREDENTIAL_HEADERS = {"authorization", "x-api-key"}
-_SIGNIN_SCOPES = "pages:publish pages:update pages:read pages:delete"
 
 
 def _bearer_or_key(headers) -> str:
@@ -363,19 +361,6 @@ async def _token_is_valid(token: str) -> bool:
     async with httpx.AsyncClient(base_url=_url, timeout=10) as client:
         r = await client.get("/api/me", headers=_auth_headers(token))
     return r.status_code == 200
-
-
-async def _send_unauthorized(send, invalid: bool) -> None:
-    challenge = f'Bearer resource_metadata="{_public_url}/.well-known/oauth-protected-resource/mcp/signin", scope="{_SIGNIN_SCOPES}"'
-    if invalid:
-        challenge = 'Bearer error="invalid_token", ' + challenge[len("Bearer "):]
-    body = b'{"error":"unauthorized","message":"Sign in to pushpage to use this endpoint"}'
-    await send({"type": "http.response.start", "status": 401, "headers": [
-        (b"content-type", b"application/json"),
-        (b"www-authenticate", challenge.encode()),
-        (b"content-length", str(len(body)).encode()),
-    ]})
-    await send({"type": "http.response.body", "body": body})
 
 
 async def _send_unavailable(send) -> None:
@@ -502,7 +487,7 @@ def _replaying(messages: list[dict], receive):
 
 
 class SignInGateway:
-    """ASGI wrapper that serves the same MCP server at more than one URL.
+    """ASGI wrapper that serves the same MCP server at more than one URL (``/mcp`` and ``/mcp-guest``).
 
     - ``/mcp``: lazy authentication. Anonymous callers can initialize, list tools and use the public
       tools (publish_page, health). A call to a protected tool (``_PROTECTED_TOOL_SCOPES``) without a
@@ -510,9 +495,6 @@ class SignInGateway:
       retries. A JWT access token is checked with the API on every POST (401 if invalid, 503 if the
       API is down, 403 insufficient_scope if it lacks a scope the call needs). API keys (``pp_``) pass
       through untouched. GET (event stream) and DELETE (end session) are never inspected.
-    - ``/mcp/signin``: signed-in callers only. It answers 401 with the OAuth discovery pointer until
-      the client presents a valid access token (or API key), which is what makes a client open the
-      browser sign-in. Accepted calls are passed on to the normal ``/mcp`` route. Deprecated.
     - ``/mcp-guest``: always a guest. Any credential sent is dropped, so the session is keyless
       whatever the client has configured.
     """
@@ -524,23 +506,6 @@ class SignInGateway:
         if scope["type"] == "http" and scope["path"].rstrip("/") == _GUEST_PATH:
             headers = [(k, v) for k, v in scope["headers"] if k.decode().lower() not in _CREDENTIAL_HEADERS]
             scope = dict(scope, path="/mcp", raw_path=b"/mcp", headers=headers, **{_GUEST_SCOPE_KEY: True})
-        elif scope["type"] == "http" and scope["path"].rstrip("/") == _SIGNIN_PATH:
-            headers = {k.decode().lower(): v.decode() for k, v in scope["headers"]}
-            token = _bearer_or_key(headers)
-            if not token:
-                await _send_unauthorized(send, invalid=False)
-                return
-            try:
-                valid = await _token_is_valid(token)
-            except Exception:
-                # The API is unreachable: refuse, but not as "invalid token", which would send
-                # the client through the browser sign-in again for no reason.
-                await _send_unavailable(send)
-                return
-            if not valid:
-                await _send_unauthorized(send, invalid=True)
-                return
-            scope = dict(scope, path="/mcp", raw_path=b"/mcp")
         elif (scope["type"] == "http" and scope["path"].rstrip("/") == _MCP_PATH
               and scope.get("method", "").upper() == "POST"):
             receive = await self._lazy_auth(scope, receive, send)
