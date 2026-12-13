@@ -543,12 +543,12 @@
             <div class="feature-card">
                 <div class="feature-icon">🔒</div>
                 <h3>Authenticated pages</h3>
-                <p>Logged-in pages persist for 30 days and are managed from your dashboard. Guest pages are ephemeral and expire after 30 minutes.</p>
+                <p>Pages published while signed in last for your account's retention period and are managed from your dashboard. Guest pages are ephemeral and expire after 30 minutes. Every page is sandboxed and carries a report link.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">🗄️</div>
                 <h3>Persistent storage</h3>
-                <p>Pages survive restarts. Metadata lives in PostgreSQL, files in a named Docker volume. Built-in cleanup job removes expired pages automatically.</p>
+                <p>Pages survive restarts. Metadata lives in PostgreSQL, files in a folder on the host. Built-in cleanup job removes expired pages automatically.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">📁</div>
@@ -561,9 +561,9 @@
                 <p>Fully open source. Run your own instance with a single <code>docker compose up</code>. Bring your own domain and keep your data on your hardware.</p>
             </div>
             <div class="feature-card">
-                <div class="feature-icon">🔐</div>
-                <h3>Protected pages <span class="badge-soon">Coming soon</span></h3>
-                <p>Publish with <code>"protected": true</code> and get back a secret-token URL. Only people with the full link can view the page — everyone else gets a 403.</p>
+                <div class="feature-icon">📌</div>
+                <h3>Permanent pages</h3>
+                <p>Signed in, you can keep a page permanently so its link never expires, and let it expire again any time. Ask your agent with <code>set_page_permanent</code> or use the Keep button in the dashboard.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">✏️</div>
@@ -657,7 +657,7 @@ claude mcp add --transport http pushpage https://pushpage.link/mcp<br>
 <span class="dim"># (publish only, pages last 30 minutes):</span><br>
 claude mcp add --transport http pushpage https://pushpage.link/mcp-guest<br>
 <br>
-<span class="dim"># Your agent can now call publish_page, update_page, list_pages, delete_page</span>
+<span class="dim"># Your agent can now call publish_page, update_page, list_pages, delete_page, set_page_permanent</span>
                 </div>
             </div>
         </div>
