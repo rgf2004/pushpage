@@ -142,9 +142,12 @@ Guest pages (no auth) expire after 30 minutes. Authenticated pages expire after 
 {
   "url": "https://pushpage.link/pages/abc123.html",
   "id": "abc123",
-  "expires_at": "2026-07-11T10:00:00Z"
+  "expires_at": "2026-07-11T10:00:00Z",
+  "permanent": false
 }
 ```
+
+**Permanent pages.** Signed-in users can add `"permanent": true` to the JSON body (or a `permanent=true` form field in the multipart variant) to keep the page until they unpin or delete it. The response then has `"permanent": true` and `"expires_at": null`, and the cleanup job never touches the page. Guests get `403`. Each user can hold a limited number of permanent pages (`PINNED_PAGES_MAX_PER_USER`, default 20; per plan with `PLANS_ENABLED`; admins exempt): beyond it the call fails with `409`. Pinning does not change the daily quota, which is spent per page published.
 
 #### Variant A — JSON (`Content-Type: application/json`)
 
@@ -211,10 +214,12 @@ curl -s -X PUT https://pushpage.link/api/pages/a1b2c3d4 \
 
 **Auth:** the page's owner, or an admin. API key, JWT and OAuth tokens with the `pages:update` scope all work (`pages:publish` alone does not allow it; apps connected before this scope existed must be reconnected). Guest pages (no owner) cannot be updated, even by an admin.
 
-**Response:** `200` with `{ "url", "id", "expires_at" }` (same `url` and `id`; `expires_at` is recalculated).
+**Response:** `200` with `{ "url", "id", "expires_at", "permanent" }` (same `url` and `id`; `expires_at` is recalculated, or `null` for a permanent page).
+
+An optional `permanent` (JSON field or form field) pins (`true`) or unpins (`false`) the page in the same call. Omitted, a permanent page stays permanent. Pinning is subject to the same cap and `409` as on publish.
 
 **Behaviour:**
-- **Expiry** restarts from now under the page owner's retention (plan), so editing keeps a page alive. When an admin edits someone else's page, the owner's plan is used.
+- **Expiry** restarts from now under the page owner's retention (plan), so editing keeps a page alive. A permanent page stays permanent and keeps `expires_at: null`. When an admin edits someone else's page, the owner's plan is used.
 - **Rate limit:** an update uses the same per-user bucket as publishing (`RATE_LIMIT_USER_RPM`; admins exempt).
 - **Daily quota** (`PLANS_ENABLED`): not applied. An update creates no page, so it neither checks nor uses the quota; only the rate limit bounds it. A failed update (403, 404, 413...) still consumes a rate-limit token like any request.
 - The file is replaced atomically; readers see the old or the new page, never a partial one. Browsers revalidate pages on every load (`Cache-Control: no-cache`), so they pick up the new content.
@@ -227,8 +232,34 @@ curl -s -X PUT https://pushpage.link/api/pages/a1b2c3d4 \
 | `401` | No or invalid credentials |
 | `403` | Page belongs to a different user, or is a guest page; or an OAuth token without `pages:update` |
 | `404` | Page not found (unknown, deleted or expired) |
+| `409` | `permanent: true` and the owner already holds the maximum number of permanent pages |
 | `413` | Payload exceeds the configured size limit |
 | `429` | Rate limit reached |
+
+---
+
+### PATCH /api/pages/{id}
+
+Keep a page permanently, or let it expire again, without re-sending its HTML.
+
+```bash
+curl -s -X PATCH https://pushpage.link/api/pages/a1b2c3d4 \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: $PUSHPAGE_API_KEY" \
+  -d '{"permanent": true}'
+```
+
+**Auth:** the page's owner, or an admin; the same credentials and OAuth scope as `PUT` (`pages:update`). Guest pages cannot be changed.
+
+**Response:** `200` with `{ "url", "id", "expires_at", "permanent" }`.
+
+**Behaviour:**
+- `{"permanent": true}` sets `expires_at` to `null`; the page is never cleaned up automatically until it is unpinned or deleted. Explicit deletion always works.
+- `{"permanent": false}` restarts the page owner's normal retention window from now, so the page is eligible for automatic deletion again.
+- Pinning an already permanent page, or unpinning a normal one, is a no-op that still succeeds (pinning one already permanent does not count against the cap again).
+- Counts against the publish rate limit, not the daily quota.
+
+**Error responses:** `400` (no `permanent` value), `401`, `403` (not your page, guest page, or OAuth token without `pages:update`), `404`, `409` (permanent page limit reached), `429`.
 
 ---
 
@@ -249,10 +280,13 @@ List published pages ordered by publish date descending. Regular users see only 
     "deleted_at": null,
     "expires_at": "2026-07-11T10:00:00Z",
     "url": "https://pushpage.link/pages/abc123.html",
-    "user_id": "a1b2c3d4"
+    "user_id": "a1b2c3d4",
+    "permanent": false
   }
 ]
 ```
+
+For a permanent page `permanent` is `true` and `expires_at` is `null`.
 
 ---
 

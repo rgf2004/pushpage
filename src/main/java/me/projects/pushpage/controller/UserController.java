@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import me.projects.pushpage.config.AuthContext;
 import me.projects.pushpage.model.MeResponse;
 import me.projects.pushpage.model.User;
+import me.projects.pushpage.repository.PageRepository;
 import me.projects.pushpage.service.QuotaPolicy;
 import me.projects.pushpage.service.UserService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,8 +21,11 @@ public class UserController {
     private final UserService userService;
     private final AuthContext authContext;
     private final QuotaPolicy quotaPolicy;
+    private final PageRepository pageRepository;
 
-    public UserController(UserService userService, AuthContext authContext, QuotaPolicy quotaPolicy) {
+    public UserController(UserService userService, AuthContext authContext, QuotaPolicy quotaPolicy,
+                          PageRepository pageRepository) {
+        this.pageRepository = pageRepository;
         this.userService = userService;
         this.authContext = authContext;
         this.quotaPolicy = quotaPolicy;
@@ -37,6 +41,7 @@ public class UserController {
         long usage = quotaPolicy.dailyUsage(user.id());
         Integer limit = quotaPolicy.dailyLimit(user);
         String plan = quotaPolicy.planName(user);
-        return new MeResponse(user.id(), user.email(), user.admin(), plan, usage, limit);
+        return new MeResponse(user.id(), user.email(), user.admin(), plan, usage, limit,
+                pageRepository.countPinnedByUser(user.id()), quotaPolicy.pinnedLimit(user));
     }
 }

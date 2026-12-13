@@ -19,27 +19,49 @@ public class PageRepository {
     }
 
     public void save(String id, String title, String userId, Instant expiresAt) {
+        save(id, title, userId, expiresAt, false);
+    }
+
+    /** A pinned (permanent) page is stored with a null {@code expiresAt}. */
+    public void save(String id, String title, String userId, Instant expiresAt, boolean pinned) {
         jdbc.update(
-                "INSERT INTO pages (id, title, created_at, expires_at, user_id) VALUES (?, ?, ?, ?, ?)",
-                id, title, Timestamp.from(Instant.now()), Timestamp.from(expiresAt), userId
+                "INSERT INTO pages (id, title, created_at, expires_at, user_id, pinned) VALUES (?, ?, ?, ?, ?, ?)",
+                id, title, Timestamp.from(Instant.now()), toTimestamp(expiresAt), userId, pinned
         );
     }
 
     /** Replaces title and expiry of a live page; false if it does not exist (or was just deleted). */
     public boolean updateContent(String id, String title, Instant expiresAt) {
-        return jdbc.update("UPDATE pages SET title = ?, expires_at = ? WHERE id = ? AND deleted_at IS NULL",
-                title, Timestamp.from(expiresAt), id) > 0;
+        return updateContent(id, title, expiresAt, false);
+    }
+
+    /** As above, also setting the pinned flag ({@code expiresAt} is null when pinned). */
+    public boolean updateContent(String id, String title, Instant expiresAt, boolean pinned) {
+        return jdbc.update("UPDATE pages SET title = ?, expires_at = ?, pinned = ? WHERE id = ? AND deleted_at IS NULL",
+                title, toTimestamp(expiresAt), pinned, id) > 0;
+    }
+
+    /** Pins (null expiry) or unpins (new expiry) a live page; false if it does not exist. */
+    public boolean setPinned(String id, boolean pinned, Instant expiresAt) {
+        return jdbc.update("UPDATE pages SET pinned = ?, expires_at = ? WHERE id = ? AND deleted_at IS NULL",
+                pinned, toTimestamp(expiresAt), id) > 0;
+    }
+
+    public long countPinnedByUser(String userId) {
+        Long n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM pages WHERE user_id = ? AND pinned AND deleted_at IS NULL", Long.class, userId);
+        return n == null ? 0 : n;
     }
 
     public List<Page> findAll(String baseUrl, String userId, boolean isAdmin) {
         if (isAdmin) {
             return jdbc.query(
-                    "SELECT id, title, created_at, deleted_at, expires_at, user_id FROM pages WHERE deleted_at IS NULL ORDER BY created_at DESC",
+                    "SELECT id, title, created_at, deleted_at, expires_at, user_id, pinned FROM pages WHERE deleted_at IS NULL ORDER BY created_at DESC",
                     (rs, i) -> mapPage(rs, baseUrl)
             );
         }
         return jdbc.query(
-                "SELECT id, title, created_at, deleted_at, expires_at, user_id FROM pages WHERE deleted_at IS NULL AND user_id = ? ORDER BY created_at DESC",
+                "SELECT id, title, created_at, deleted_at, expires_at, user_id, pinned FROM pages WHERE deleted_at IS NULL AND user_id = ? ORDER BY created_at DESC",
                 (rs, i) -> mapPage(rs, baseUrl),
                 userId
         );
@@ -47,7 +69,7 @@ public class PageRepository {
 
     public Optional<Page> findById(String id) {
         List<Page> pages = jdbc.query(
-                "SELECT id, title, created_at, deleted_at, expires_at, user_id FROM pages WHERE id = ? AND deleted_at IS NULL",
+                "SELECT id, title, created_at, deleted_at, expires_at, user_id, pinned FROM pages WHERE id = ? AND deleted_at IS NULL",
                 (rs, i) -> mapPage(rs, null),
                 id);
         return pages.isEmpty() ? Optional.empty() : Optional.of(pages.get(0));
@@ -65,8 +87,9 @@ public class PageRepository {
         Instant now = Instant.now();
         return jdbc.query(
                 """
-                SELECT id, title, created_at, deleted_at, expires_at, user_id FROM pages
+                SELECT id, title, created_at, deleted_at, expires_at, user_id, pinned FROM pages
                 WHERE deleted_at IS NULL
+                  AND NOT pinned
                   AND (expires_at < ?
                        OR (expires_at IS NULL AND created_at < ?))
                 """,
@@ -115,8 +138,13 @@ public class PageRepository {
                 toInstant(rs.getTimestamp("deleted_at")),
                 toInstant(rs.getTimestamp("expires_at")),
                 url,
-                rs.getString("user_id")
+                rs.getString("user_id"),
+                rs.getBoolean("pinned")
         );
+    }
+
+    private Timestamp toTimestamp(Instant i) {
+        return i != null ? Timestamp.from(i) : null;
     }
 
     private Instant toInstant(Timestamp ts) {

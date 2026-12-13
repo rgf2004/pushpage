@@ -12,5 +12,11 @@ public record Page(
         @JsonProperty("deleted_at") @JsonFormat(shape = JsonFormat.Shape.STRING) Instant deletedAt,
         @JsonProperty("expires_at") @JsonFormat(shape = JsonFormat.Shape.STRING) Instant expiresAt,
         String url,
-        @JsonProperty("user_id") String userId
-) {}
+        @JsonProperty("user_id") String userId,
+        boolean permanent
+) {
+    /** Non-permanent page. */
+    public Page(String id, String title, Instant createdAt, Instant deletedAt, Instant expiresAt, String url, String userId) {
+        this(id, title, createdAt, deletedAt, expiresAt, url, userId, false);
+    }
+}

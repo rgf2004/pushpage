@@ -155,7 +155,7 @@ def _guest_sign_in_required(what: str) -> dict:
 @mcp.tool(annotations={"title": "Publish HTML page", "readOnlyHint": False,
                        "destructiveHint": False, "idempotentHint": False,
                        "openWorldHint": False})
-def publish_page(html: str, title: str | None = None) -> dict:
+def publish_page(html: str, title: str | None = None, permanent: bool = False) -> dict:
     """Publish a self-contained HTML document as a public page and return its shareable URL.
 
     Use this to share rich output (reports, dashboards, prototypes) as a link instead of
@@ -177,21 +177,31 @@ def publish_page(html: str, title: str | None = None) -> dict:
             Maximum size is set by the service (1 MB by default).
         title: Optional display title shown in list_pages. If omitted it is taken from
             the HTML <title> tag, falling back to 'Untitled'.
+        permanent: Keep the page until it is unpinned or deleted instead of expiring
+            (expires_at is then null). Needs an account and counts toward a per-account limit
+            (409 when reached); only use it when the user asked to keep the page. In guest mode
+            nothing is published and the sign-in message is returned instead. Change it later
+            with set_page_permanent.
 
     Returns:
         {url, id, expires_at} on success: the public URL, the page id (pass it to
         delete_page), and the ISO-8601 time the page is deleted automatically (set by the
-        account's retention plan, or 30 minutes in guest mode). Guest results also carry
+        account's retention plan, or 30 minutes in guest mode; null for a permanent page,
+        which also carries permanent=true). Guest results also carry
         guest_mode=true, message and signup_url. On failure: {error, status_code, detail},
         e.g. 401 for an invalid credential, 400 if html is empty, 413 if the HTML is too large,
         429 if the quota or rate limit is exceeded (guest results then also carry a sign-up
         message, since accounts have higher limits).
     """
     guest = not _api_key()
+    if guest and permanent:
+        return _guest_sign_in_required("Permanent pages")
     with _client() as client:
         payload = {"html": html}
         if title is not None:
             payload["title"] = title
+        if permanent:
+            payload["permanent"] = True
         r = client.post("/api/pages", json=payload)
         try:
             r.raise_for_status()
@@ -203,7 +213,9 @@ def publish_page(html: str, title: str | None = None) -> dict:
                 result["signup_url"] = f"{_public_url}/dashboard"
             return result
         data = r.json()
-        result = {"url": data["url"], "id": data["id"], "expires_at": data["expires_at"]}
+        result = {"url": data["url"], "id": data["id"], "expires_at": data.get("expires_at")}
+        if data.get("permanent"):
+            result["permanent"] = True
         if guest:
             result["guest_mode"] = True
             result["message"] = _signup_message(
@@ -224,8 +236,8 @@ def list_pages() -> list[dict]:
     guest_mode=true and a message telling the user how to sign in; relay that message.
 
     Returns:
-        A list of page objects, each with id, title, url, created_at and expires_at
-        (ISO-8601). Use an id with delete_page. On failure a one-element list
+        A list of page objects, each with id, title, url, created_at, expires_at
+        (ISO-8601; null for a permanent page) and permanent (bool). Use an id with delete_page. On failure a one-element list
         [{error, status_code, detail}], e.g. status 401 for a missing or invalid credential.
     """
     if not _api_key():
@@ -242,13 +254,13 @@ def list_pages() -> list[dict]:
 @mcp.tool(annotations={"title": "Update a page", "readOnlyHint": False,
                        "destructiveHint": True, "idempotentHint": True,
                        "openWorldHint": False})
-def update_page(id: str, html: str, title: str | None = None) -> dict:
+def update_page(id: str, html: str, title: str | None = None, permanent: bool | None = None) -> dict:
     """Replace the HTML of one of your published pages, keeping the same id and URL.
 
     Use this to fix or refresh a page you already published instead of publishing a new one
     (links already shared keep working). The previous content is overwritten and cannot be
     recovered. You can only update your own pages (admin accounts can update any page), and
-    the page's expiry restarts from now under the owner's retention. An update counts toward
+    the page's expiry restarts from now under the owner's retention (a permanent page stays permanent). An update counts toward
     the publish rate limit (not the daily quota). Needs an
     account (browser sign-in or an API key): in guest mode (no credential) it returns
     guest_mode=true and a message telling the user how to sign in; relay that message. Guest pages cannot
@@ -260,9 +272,13 @@ def update_page(id: str, html: str, title: str | None = None) -> dict:
         html: The complete new HTML document (same format and size limit as publish_page).
         title: Optional new display title. If omitted it is taken from the HTML <title>
             tag, falling back to 'Untitled'.
+        permanent: Optional. True makes the page permanent, False makes it expire again; omit
+            to leave it as it is. To change only this, without re-sending the HTML, use
+            set_page_permanent.
 
     Returns:
-        {url, id, expires_at} on success (same url and id as before, with the new expiry).
+        {url, id, expires_at} on success (same url and id as before, with the new expiry;
+        expires_at is null and permanent=true for a permanent page).
         On failure {error, status_code, detail}, e.g. 404 if the id does not exist (or was
         deleted or expired), 403 if the page is not yours or is a guest page, 400 if html is
         empty, 413 if it is too large, 429 if the rate limit is exceeded, 401 if the
@@ -277,6 +293,8 @@ def update_page(id: str, html: str, title: str | None = None) -> dict:
         payload = {"html": html}
         if title is not None:
             payload["title"] = title
+        if permanent is not None:
+            payload["permanent"] = permanent
         r = client.put(f"/api/pages/{id}", json=payload)
         try:
             r.raise_for_status()
@@ -288,7 +306,52 @@ def update_page(id: str, html: str, title: str | None = None) -> dict:
                                      "Account > Connected apps in the dashboard and connect it again.")
             return result
         data = r.json()
-        return {"url": data["url"], "id": data["id"], "expires_at": data["expires_at"]}
+        result = {"url": data["url"], "id": data["id"], "expires_at": data.get("expires_at")}
+        if data.get("permanent"):
+            result["permanent"] = True
+        return result
+
+
+@mcp.tool(annotations={"title": "Make a page permanent or expiring", "readOnlyHint": False,
+                       "destructiveHint": False, "idempotentHint": True,
+                       "openWorldHint": False})
+def set_page_permanent(id: str, permanent: bool) -> dict:
+    """Keep one of your pages until you remove it (permanent=true), or let it expire again (false).
+
+    A permanent page is never cleaned up automatically (expires_at becomes null). Making it
+    expire again restarts the normal retention window from now, so it is then eligible for
+    automatic deletion. Each account can hold a limited number of permanent pages (409 when the
+    limit is reached; unpin or delete one first). Only use this when the user asked for it. You can
+    only change your own pages (admin accounts can change any page). Needs an account (browser
+    sign-in or an API key): in guest mode it returns guest_mode=true and a message telling the
+    user how to sign in; relay that message. Guest pages cannot be made permanent.
+
+    Args:
+        id: The page id returned by publish_page or listed by list_pages, not the full URL.
+        permanent: True to keep the page, False to make it expire again.
+
+    Returns:
+        {url, id, expires_at, permanent} on success. On failure {error, status_code, detail},
+        e.g. 404 if the id does not exist, 403 if the page is not yours or is a guest page,
+        409 if the permanent page limit is reached, 401 for an invalid credential.
+    """
+    if not _api_key():
+        return _guest_sign_in_required("Permanent pages")
+    if (bad := _invalid_id(id)) is not None:
+        return bad
+    with _client() as client:
+        r = client.patch(f"/api/pages/{id}", json={"permanent": permanent})
+        try:
+            r.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            result = {"error": "Failed to change page", "status_code": e.response.status_code, "detail": e.response.text}
+            if e.response.status_code == 403 and "scope" in (e.response.text or "").lower():
+                result["message"] = ("This app's sign-in does not allow changing pages. Ask the user to remove the "
+                                     "pushpage app under Account > Connected apps in the dashboard and connect it again.")
+            return result
+        data = r.json()
+        return {"url": data["url"], "id": data["id"], "expires_at": data.get("expires_at"),
+                "permanent": bool(data.get("permanent"))}
 
 
 @mcp.tool(annotations={"title": "Delete a page", "readOnlyHint": False,
@@ -383,6 +446,7 @@ _PROTECTED_TOOL_SCOPES = {
     "list_pages": "pages:read",
     "delete_page": "pages:delete",
     "update_page": "pages:update",
+    "set_page_permanent": "pages:update",
 }
 # Tools that are public (anonymous and API-key callers pass untouched) but need a scope when the caller
 # presents an OAuth token: such a token without it gets a 403 challenge instead of an API tool error.

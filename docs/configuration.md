@@ -18,6 +18,7 @@ All variables are set in a `.env` file in the project root and passed to the con
 | `OAUTH_ACCESS_TOKEN_MINUTES` | Lifetime of an OAuth access token for MCP sign-in (see `docs/oauth.md`). | `60` |
 | `OAUTH_REFRESH_TOKEN_DAYS` | Lifetime of an OAuth refresh token; it rotates on every use. | `30` |
 | `API_KEYS_MAX_PER_USER` | Max named API keys an account can hold. | `10` |
+| `PINNED_PAGES_MAX_PER_USER` | Max permanent ("pinned") pages per signed-in user when `PLANS_ENABLED` is off. Admins are exempt. With `PLANS_ENABLED` the limit comes from the plan (`tier1` 5, `tier2` 20, `tier3` 100, in `Plan.java`) and this value is ignored. Permanent pages are never cleaned up; the cap bounds how much storage they can use. Beyond it, pinning fails with `409`. | `20` |
 | `TRUSTED_PROXIES` | Comma-separated IPs/CIDRs of reverse proxies, tunnels or load balancers in front of nginx. nginx takes the client IP from `REAL_IP_HEADER` only for requests from these addresses. Empty disables it. See [Running behind a proxy](#running-behind-a-proxy-or-tunnel). | _(empty)_ |
 | `REAL_IP_HEADER` | Header that carries the client IP when `TRUSTED_PROXIES` is set. | `X-Forwarded-For` |
 

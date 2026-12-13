@@ -30,7 +30,7 @@ class TestServerRegistration(unittest.TestCase):
     def test_all_tools_registered(self):
         self.assertEqual(
             self._tool_names(),
-            {"publish_page", "list_pages", "update_page", "delete_page", "health"},
+            {"publish_page", "list_pages", "update_page", "delete_page", "set_page_permanent", "health"},
         )
 
     def test_missing_pushpage_url_defaults_to_public_instance(self):
@@ -217,6 +217,31 @@ class TestGuestMode(unittest.TestCase):
         self.assertEqual(calls, [("/api/pages/a", {"html": "<h1>new</h1>", "title": "T"})])
         self.assertEqual(out, {"url": "https://x/pages/a.html", "id": "a", "expires_at": "t2"})
         self.assertEqual(self.created[0]["headers"]["X-Api-Key"], "pp_real")
+
+    def test_guest_permanent_asks_to_sign_in_without_calling_the_api(self):
+        out = self.server.publish_page("<h1>x</h1>", permanent=True)
+        toggled = self.server.set_page_permanent("abc", True)
+        self.assertEqual(self.created, [])
+        self.assertEqual(out["error"], "Sign in required")
+        self.assertTrue(toggled["guest_mode"])
+
+    def test_keyed_publish_permanent_sends_the_flag_and_returns_it(self):
+        calls = []
+        self.response = _FakeResponse({"url": "https://x/a.html", "id": "a", "expires_at": None, "permanent": True})
+        self.server.httpx.Client.post = lambda s, path, json=None: (calls.append((path, json)) or self.response)
+        with patch.dict(os.environ, {"PUSHPAGE_API_KEY": "pp_real"}):
+            out = self.server.publish_page("<h1>x</h1>", permanent=True)
+        self.assertEqual(calls, [("/api/pages", {"html": "<h1>x</h1>", "permanent": True})])
+        self.assertEqual(out, {"url": "https://x/a.html", "id": "a", "expires_at": None, "permanent": True})
+
+    def test_set_page_permanent_patches_the_page(self):
+        calls = []
+        self.response = _FakeResponse({"url": "https://x/a.html", "id": "a", "expires_at": "t3", "permanent": False})
+        self.server.httpx.Client.patch = lambda s, path, json=None: (calls.append((path, json)) or self.response)
+        with patch.dict(os.environ, {"PUSHPAGE_API_KEY": "pp_real"}):
+            out = self.server.set_page_permanent("a", False)
+        self.assertEqual(calls, [("/api/pages/a", {"permanent": False})])
+        self.assertEqual(out, {"url": "https://x/a.html", "id": "a", "expires_at": "t3", "permanent": False})
 
     def test_update_omits_title_when_not_given(self):
         calls = []
