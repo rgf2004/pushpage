@@ -60,6 +60,14 @@ public class QuotaService implements QuotaPolicy {
     }
 
     @Override
+    public Integer pinnedLimit(User user) {
+        if (user == null || user.admin()) {
+            return null;
+        }
+        return resolvePlan(user).pinnedLimit;
+    }
+
+    @Override
     public String planName(User user) {
         if (user == null) {
             return null;

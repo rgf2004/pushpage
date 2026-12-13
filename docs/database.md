@@ -14,6 +14,7 @@ pushpage uses **PostgreSQL** for persistence. Schema migrations are managed by F
 | `deleted_at` | TIMESTAMP | yes | Timestamp of soft-deletion; `NULL` for live pages |
 | `expires_at` | TIMESTAMP | yes | Scheduled deletion time. `NULL` only occurs on rows written before this column existed (pre-`V4`) and is swept up by the cleanup job's created-at fallback based on `created_at` — every row written by the app always has a concrete `expires_at`. |
 | `user_id` | TEXT (FK → users.id) | yes | Owner of the page |
+| `pinned` | BOOLEAN | no | `true` for a permanent page the owner chose to keep. Its `expires_at` is `NULL` and the cleanup job skips it. Default `false`. A `NULL` `expires_at` alone does not mean permanent (pre-`V4` rows have it too). |
 
 **Indexes:**
 
@@ -22,6 +23,7 @@ pushpage uses **PostgreSQL** for persistence. Schema migrations are managed by F
 | `idx_pages_created_at` | `created_at` | Speeds up chronological ordering and range queries |
 | `idx_pages_expires_at` | `expires_at` | Speeds up the cleanup predicate scan |
 | `idx_pages_user_id` | `user_id` | Speeds up per-user page lookups (e.g. `GET /admin/users` active page count) |
+| `idx_pages_user_pinned` | `user_id` (partial: `pinned AND deleted_at IS NULL`) | Counts a user's permanent pages for the cap |
 
 ---
 
@@ -76,3 +78,4 @@ Migration files follow the naming convention: `V{version}__{description}.sql`
 | `V5__convert_active_admin_to_boolean.sql` | Converts `active` and `admin` columns in `users` from `INTEGER` to `BOOLEAN` |
 | `V6__add_password_hash.sql` | Adds `password_hash` to `users`; drops `username`; adds `idx_users_email_unique` |
 | `V7__add_user_id_index_to_pages.sql` | Adds `idx_pages_user_id` on `pages(user_id)` |
+| `V1005__add_pinned_to_pages.sql` | Adds `pages.pinned` (permanent pages) and `idx_pages_user_pinned` |

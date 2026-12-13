@@ -517,6 +517,18 @@
             vertical-align: middle;
         }
 
+        .perm-badge {
+            display: inline-block;
+            background: #dcfce7;
+            border: 1px solid #86efac;
+            border-radius: 20px;
+            padding: 1px 8px;
+            font-size: .78rem;
+            font-weight: 500;
+            color: #166534;
+        }
+        .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
         tr.guest-row { background: #fffbeb; }
         tr.guest-row:hover { background: #fef3c7; }
 
@@ -834,6 +846,10 @@
                     <span class="info-label">Plan</span>
                     <span class="info-value"><span class="plan-badge" id="acc-plan">—</span></span>
                 </div>
+                <div class="info-row" id="acc-pinned-row" style="display:none">
+                    <span class="info-label">Permanent pages</span>
+                    <span class="info-value" id="acc-pinned-text">—</span>
+                </div>
                 <div class="info-row" id="acc-quota-row" style="display:none">
                     <span class="info-label">Today's usage</span>
                     <span class="info-value">
@@ -980,6 +996,19 @@
         <div class="modal-actions">
             <button class="btn btn-secondary" id="confirm-cancel">Cancel</button>
             <button class="btn btn-danger" id="confirm-delete">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm unpin (make a permanent page expire again) -->
+<div class="modal-overlay" id="unpin-modal" style="display:none">
+    <div class="modal">
+        <h3>Let this page expire?</h3>
+        <p class="confirm-msg">It will no longer be kept permanently. Your normal retention window starts now, and the page is deleted automatically when it ends:</p>
+        <p class="confirm-name" id="unpin-page-title"></p>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" id="unpin-cancel">Cancel</button>
+            <button class="btn btn-danger" id="unpin-confirm">Make it expire</button>
         </div>
     </div>
 </div>
@@ -1402,6 +1431,9 @@ async function loadDashboard() {
         planRow.style.display = 'none';
     }
 
+    pinnedInfo = { count: me.pinned_count ?? 0, limit: me.pinned_limit ?? null, myId: me.id ?? null };
+    renderPinnedInfo();
+
     const quotaRow = document.getElementById('acc-quota-row');
     if (features.plans && !isAdmin && me.daily_limit != null) {
         const used  = me.daily_usage ?? 0;
@@ -1427,7 +1459,7 @@ async function loadDashboard() {
 
 // ── Logout ───────────────────────────────────────────────────────────────
 document.getElementById('logout-btn').addEventListener('click', () => {
-    ['confirm-modal', 'deactivate-modal', 'promote-modal', 'reset-link-modal', 'revoke-key-modal', 'revoke-app-modal'].forEach(hideModal);
+    ['confirm-modal', 'deactivate-modal', 'promote-modal', 'reset-link-modal', 'revoke-key-modal', 'revoke-app-modal', 'unpin-modal'].forEach(hideModal);
     document.getElementById('reset-link-value').textContent = '';
     mcpKey = null;
     connectedAppCount = null;
@@ -1510,6 +1542,15 @@ function fmtLeft(ms) {
     return `in ${Math.round(ms / DAY)} days`;
 }
 
+let pinnedInfo = { count: 0, limit: null, myId: null };
+
+function renderPinnedInfo() {
+    const row = document.getElementById('acc-pinned-row');
+    row.style.display = '';
+    document.getElementById('acc-pinned-text').textContent = pinnedInfo.limit == null
+        ? `${pinnedInfo.count} (no limit)` : `${pinnedInfo.count} / ${pinnedInfo.limit}`;
+}
+
 function expiryCell(iso) {
     if (!iso) return '—';
     const ms = new Date(iso).getTime() - Date.now();
@@ -1575,6 +1616,9 @@ function renderPageRows() {
 
     slice.forEach(p => {
         const isGuest = p['user_id'] == null;
+        const toggle = isGuest ? '' : p.permanent
+            ? `<button class="btn btn-secondary btn-sm" data-unpin="${esc(p.id)}" data-title="${esc(p.title || p.id)}">Let expire</button>`
+            : `<button class="btn btn-secondary btn-sm" data-pin="${esc(p.id)}" title="Keep this page until you delete it or let it expire">Keep</button>`;
         const tr = document.createElement('tr');
         tr.id = 'page-row-' + p.id;
         if (isGuest) tr.classList.add('guest-row');
@@ -1586,14 +1630,24 @@ function renderPageRows() {
             </td>
             <td class="page-url"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a></td>
             <td class="date-cell">${fmtDate(p['created_at'])}</td>
-            <td class="date-cell">${expiryCell(p['expires_at'])}</td>
-            <td><button class="btn btn-danger btn-sm" data-id="${esc(p.id)}" data-title="${esc(p.title || p.id)}">Delete</button></td>
+            <td class="date-cell">${p.permanent ? '<span class="perm-badge">Permanent</span>' : expiryCell(p['expires_at'])}</td>
+            <td><div class="row-actions">${toggle}<button class="btn btn-danger btn-sm" data-id="${esc(p.id)}" data-title="${esc(p.title || p.id)}">Delete</button></div></td>
         `;
         tbody.appendChild(tr);
     });
 
     tbody.querySelectorAll('[data-id]').forEach(btn => {
         btn.addEventListener('click', () => promptDeletePage(btn.dataset.id, btn.dataset.title));
+    });
+    tbody.querySelectorAll('[data-pin]').forEach(btn => {
+        btn.addEventListener('click', () => setPagePermanent(btn.dataset.pin, true));
+    });
+    tbody.querySelectorAll('[data-unpin]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            pendingUnpinId = btn.dataset.unpin;
+            document.getElementById('unpin-page-title').textContent = btn.dataset.title;
+            showModal('unpin-modal');
+        });
     });
 
     renderPagination();
@@ -1614,6 +1668,38 @@ function renderPagination() {
     el.querySelector('#pg-next').addEventListener('click', () => { pagesPage++; renderPageRows(); });
 }
 
+// ── Keep a page permanently / let it expire again ─────────────────────────
+let pendingUnpinId = null;
+
+async function setPagePermanent(id, permanent) {
+    try {
+        const r = await api('/pages/' + id, { method: 'PATCH', body: JSON.stringify({ permanent }) });
+        if (r.ok) {
+            const d = await r.json();
+            const p = allPages.find(x => x.id === id);
+            if (p) { p.permanent = d.permanent; p['expires_at'] = d.expires_at ?? null; }
+            if (p && p['user_id'] === pinnedInfo.myId) pinnedInfo.count = Math.max(0, pinnedInfo.count + (permanent ? 1 : -1));
+            renderPinnedInfo();
+            renderInsights();
+            renderPageRows();
+            toast(permanent ? 'Page will be kept permanently.' : 'Page will expire again.');
+        } else if (r.status === 409) {
+            toast('Permanent page limit reached. Let another permanent page expire or delete it first.', 'error');
+        } else {
+            toast('Could not change the page.', 'error');
+        }
+    } catch {
+        toast('Network error.', 'error');
+    }
+}
+
+document.getElementById('unpin-cancel').addEventListener('click', () => hideModal('unpin-modal'));
+document.getElementById('unpin-confirm').addEventListener('click', () => {
+    const id = pendingUnpinId;
+    hideModal('unpin-modal');
+    if (id) setPagePermanent(id, false);
+});
+
 // ── Delete page ───────────────────────────────────────────────────────────
 function promptDeletePage(id, title) {
     pendingDeleteId = id;
@@ -1629,6 +1715,10 @@ document.getElementById('confirm-delete').addEventListener('click', async () => 
     try {
         const r = await api('/pages/' + id, { method: 'DELETE' });
         if (r.ok) {
+            if (allPages.some(p => p.id === id && p.permanent && p['user_id'] === pinnedInfo.myId)) {
+                pinnedInfo.count = Math.max(0, pinnedInfo.count - 1);
+                renderPinnedInfo();
+            }
             allPages = allPages.filter(p => p.id !== id);
             if (allPages.length === 0) {
                 document.getElementById('pages-table-wrap').style.display = 'none';

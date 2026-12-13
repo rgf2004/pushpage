@@ -507,6 +507,7 @@
                     <tbody>
                         <tr><td>publish_page</td><td>Publish HTML content and return the URL.</td></tr>
                         <tr><td>update_page</td><td>Replace the HTML of a page you published, keeping the same URL.</td></tr>
+                        <tr><td>set_page_permanent</td><td>Keep a page until you remove it, or let it expire again.</td></tr>
                         <tr><td>list_pages</td><td>List your published pages.</td></tr>
                         <tr><td>delete_page</td><td>Delete a page by ID.</td></tr>
                         <tr><td>health</td><td>Check service health and stats.</td></tr>
@@ -641,7 +642,7 @@ Copy these credentials now. They will NOT appear again.
         <!-- Rate limits -->
         <section class="docs-section" id="rate-limits">
             <h2>Rate limits</h2>
-            <p>Rate limiting applies to <code>POST /api/pages</code> and <code>PUT /api/pages/{id}</code> (updates share the publish limit).  All other endpoints are not rate-limited.</p>
+            <p>Rate limiting applies to <code>POST /api/pages</code>, <code>PUT /api/pages/{id}</code> and <code>PATCH /api/pages/{id}</code> (updates share the publish limit).  All other endpoints are not rate-limited.</p>
 
             <div class="docs-table-wrap">
                 <table class="docs-table">
@@ -728,12 +729,19 @@ Copy these credentials now. They will NOT appear again.
                 <span class="endpoint-path">/api/pages/{id}</span>
                 <span class="endpoint-auth">User</span>
             </div>
-            <p>Replace the HTML (and title) of one of your pages, keeping the same ID and URL. Accepts <code>application/json</code> (<code>{ "html": "...", "title": "optional" }</code>) or <code>multipart/form-data</code>. Owner or admin only; guest pages cannot be updated. Expiry restarts from now and the call counts toward the publish rate limit (not the daily quota).</p>
+            <p>Replace the HTML (and title) of one of your pages, keeping the same ID and URL. Accepts <code>application/json</code> (<code>{ "html": "...", "title": "optional" }</code>) or <code>multipart/form-data</code>. Owner or admin only; guest pages cannot be updated. Expiry restarts from now and the call counts toward the publish rate limit (not the daily quota). An optional <code>permanent</code> field pins or unpins the page.</p>
 
 <pre><code><span class="token-cmt"># Response: 200</span>
 { <span class="token-key">"url"</span>: <span class="token-str">"https://pushpage.link/pages/abc123.html"</span>, <span class="token-key">"id"</span>: <span class="token-str">"abc123"</span>, <span class="token-key">"expires_at"</span>: <span class="token-str">"2026-07-24T10:00:00Z"</span> }
 
 <span class="token-cmt"># Error: 400 (empty HTML), 403 (not your page / guest page), 404 (not found), 413 (too large), 429 (rate limit)</span></code></pre>
+
+            <div class="endpoint">
+                <span class="method patch">PATCH</span>
+                <span class="endpoint-path">/api/pages/{id}</span>
+                <span class="endpoint-auth">User</span>
+            </div>
+            <p>Keep a page permanently or let it expire again, without re-sending the HTML. Body: <code>{ "permanent": true }</code> sets <code>expires_at</code> to <code>null</code> (the page is kept until you unpin or delete it); <code>{ "permanent": false }</code> restarts your normal retention window. Each account can hold a limited number of permanent pages (<code>409</code> beyond it). You can also pass <code>"permanent": true</code> when publishing. Guests cannot keep pages permanently.</p>
 
             <div class="endpoint">
                 <span class="method get">GET</span>

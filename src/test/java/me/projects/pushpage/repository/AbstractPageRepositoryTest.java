@@ -157,6 +157,44 @@ abstract class AbstractPageRepositoryTest {
         assertThat(stored.toInstant()).isCloseTo(expiresAt, within(1, ChronoUnit.SECONDS));
     }
 
+    // --- pinned (permanent) pages ---
+
+    @Test
+    void pinnedPage_isStoredWithNullExpiry_andNeverReturnedByFindExpired() {
+        repository.save("pin1", "Pinned", TEST_USER_ID, null, true);
+        // A legacy-style row (NULL expiry, old) would be cleaned up, but pinned must not be.
+        jdbc.update("UPDATE pages SET created_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now().minus(400, ChronoUnit.DAYS)), "pin1");
+
+        assertThat(repository.findExpired(Instant.now().minus(30, ChronoUnit.DAYS))).isEmpty();
+        assertThat(repository.findById("pin1")).get().satisfies(p -> {
+            assertThat(p.permanent()).isTrue();
+            assertThat(p.expiresAt()).isNull();
+        });
+        assertThat(repository.countPinnedByUser(TEST_USER_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void setPinned_false_givesNewExpiry_andCleanupCanCollectItAgain() {
+        repository.save("pin2", "Pinned", TEST_USER_ID, null, true);
+
+        assertThat(repository.setPinned("pin2", false, Instant.now().minus(1, ChronoUnit.HOURS))).isTrue();
+
+        assertThat(repository.countPinnedByUser(TEST_USER_ID)).isZero();
+        assertThat(repository.findExpired(Instant.now().minus(30, ChronoUnit.DAYS))).hasSize(1);
+    }
+
+    @Test
+    void countPinnedByUser_ignoresDeletedAndOtherUsers() {
+        TestUsers.insert(jdbc, "otheruser1", null, false, null);
+        repository.save("pin3", "Mine", TEST_USER_ID, null, true);
+        repository.save("pin4", "Deleted", TEST_USER_ID, null, true);
+        repository.save("pin5", "Other", "otheruser1", null, true);
+        repository.softDeleteById("pin4");
+
+        assertThat(repository.countPinnedByUser(TEST_USER_ID)).isEqualTo(1);
+    }
+
     // --- findExpired ---
 
     @Test

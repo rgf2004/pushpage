@@ -82,10 +82,10 @@ public class PageService {
         }
         String title = (request.title() != null && !request.title().isBlank())
                 ? request.title() : extractTitle(request.html());
-        return publishHtml(request.html(), title);
+        return publishHtml(request.html(), title, Boolean.TRUE.equals(request.permanent()));
     }
 
-    public PublishResponse publishFile(MultipartFile file) {
+    public PublishResponse publishFile(MultipartFile file, Boolean permanent) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File part is required");
         }
@@ -99,7 +99,7 @@ public class PageService {
         String filenameTitle = titleFromFilename(file.getOriginalFilename());
         String title = !titleFromTag.equals("Untitled") ? titleFromTag
                 : (filenameTitle != null ? filenameTitle : "Untitled");
-        return publishHtml(html, title);
+        return publishHtml(html, title, Boolean.TRUE.equals(permanent));
     }
 
     /** Replaces the HTML (and title) of an existing page, keeping its id and URL. JSON variant. */
@@ -109,11 +109,11 @@ public class PageService {
         }
         String title = (request.title() != null && !request.title().isBlank())
                 ? request.title() : extractTitle(request.html());
-        return updateHtml(id, request.html(), title);
+        return updateHtml(id, request.html(), title, request.permanent());
     }
 
     /** Multipart variant of {@link #update(String, PublishRequest)}. */
-    public PublishResponse updateFile(String id, MultipartFile file) {
+    public PublishResponse updateFile(String id, MultipartFile file, Boolean permanent) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File part is required");
         }
@@ -127,21 +127,17 @@ public class PageService {
         String filenameTitle = titleFromFilename(file.getOriginalFilename());
         String title = !titleFromTag.equals("Untitled") ? titleFromTag
                 : (filenameTitle != null ? filenameTitle : "Untitled");
-        return updateHtml(id, html, title);
+        return updateHtml(id, html, title, permanent);
     }
 
-    private PublishResponse updateHtml(String id, String html, String title) {
+    private PublishResponse updateHtml(String id, String html, String title, Boolean permanent) {
         User currentUser = requireCurrentUser();
         // Unknown, deleted and expired-but-not-yet-cleaned pages are all 404.
-        Page page = pageRepository.findById(id)
-                .filter(p -> p.expiresAt() == null || p.expiresAt().isAfter(Instant.now()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Page not found: " + id));
-        if (page.userId() == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Guest pages cannot be updated; publish a new page instead");
-        }
-        if (!currentUser.admin() && !currentUser.id().equals(page.userId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only update your own pages");
+        Page page = findOwnedLivePage(id, currentUser, "update", "Guest pages cannot be updated; publish a new page instead");
+        // permanent == null keeps the page as it is (a pinned page stays pinned across edits).
+        boolean pinned = permanent != null ? permanent : page.permanent();
+        if (pinned && !page.permanent()) {
+            checkPinCap(page.userId());
         }
         // No quota check: updates are limited by the per-minute rate limit only (they create no page,
         // so they never use up the daily publish quota either).
@@ -154,11 +150,7 @@ public class PageService {
 
         // The retention window restarts from now under the page owner's plan (an admin editing
         // someone else's page must not change it by their own plan).
-        Instant expiresAt = currentUser.id().equals(page.userId())
-                ? retentionPolicy.expiresAt(currentUser)
-                : userRepository.findById(page.userId())
-                        .map(retentionPolicy::expiresAt)
-                        .orElseGet(() -> retentionPolicy.expiresAt(currentUser));
+        Instant expiresAt = pinned ? null : ownerExpiry(currentUser, page);
 
         // Order matters. 1) write a temp file (a dotfile: nginx never serves it), 2) rename it over the
         // page (atomic: readers see the old or the new content, never a partial file), 3) only then
@@ -185,7 +177,7 @@ public class PageService {
             }
             throw new RuntimeException("Failed to write page file", e);
         }
-        if (!pageRepository.updateContent(id, title, expiresAt)) {
+        if (!pageRepository.updateContent(id, title, expiresAt, pinned)) {
             try {
                 Files.deleteIfExists(target);
             } catch (IOException e) {
@@ -194,12 +186,81 @@ public class PageService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Page not found: " + id);
         }
         healthService.invalidateCache();
-        return new PublishResponse(baseUrl + "/" + id + ".html", id, expiresAt);
+        return new PublishResponse(baseUrl + "/" + id + ".html", id, expiresAt, pinned);
     }
 
-    private PublishResponse publishHtml(String html, String title) {
+    /** Pins ({@code permanent=true}) or unpins a page without touching its HTML. Unpinning restarts retention. */
+    public PublishResponse setPermanent(String id, Boolean permanent) {
+        if (permanent == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'permanent' (true or false) is required");
+        }
+        User currentUser = requireCurrentUser();
+        Page page = findOwnedLivePage(id, currentUser, "change",
+                "Guest pages cannot be made permanent; publish a new page while signed in");
+        Instant expiresAt = null;
+        if (permanent) {
+            if (!page.permanent()) {
+                checkPinCap(page.userId());
+            }
+        } else if (page.permanent()) {
+            expiresAt = ownerExpiry(currentUser, page);
+        } else {
+            expiresAt = page.expiresAt();
+        }
+        if (!pageRepository.setPinned(id, permanent, expiresAt)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Page not found: " + id);
+        }
+        return new PublishResponse(baseUrl + "/" + id + ".html", id, expiresAt, permanent);
+    }
+
+    /** Unknown, deleted and expired-but-not-yet-cleaned pages are 404; guest pages and other users' pages 403. */
+    private Page findOwnedLivePage(String id, User currentUser, String verb, String guestMessage) {
+        Page page = pageRepository.findById(id)
+                .filter(p -> p.permanent() || p.expiresAt() == null || p.expiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Page not found: " + id));
+        if (page.userId() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, guestMessage);
+        }
+        if (!currentUser.admin() && !currentUser.id().equals(page.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only " + verb + " your own pages");
+        }
+        return page;
+    }
+
+    /** Retention from now under the page owner's plan (an admin acting on someone else's page must not use their own). */
+    private Instant ownerExpiry(User currentUser, Page page) {
+        return currentUser.id().equals(page.userId())
+                ? retentionPolicy.expiresAt(currentUser)
+                : userRepository.findById(page.userId())
+                        .map(retentionPolicy::expiresAt)
+                        .orElseGet(() -> retentionPolicy.expiresAt(currentUser));
+    }
+
+    /** 409 when the owner already holds the maximum number of permanent pages. */
+    private void checkPinCap(String ownerId) {
+        User owner = userRepository.findById(ownerId).orElse(null);
+        Integer limit = owner == null ? null : quotaPolicy.pinnedLimit(owner);
+        if (limit == null) {
+            return;
+        }
+        long pinned = pageRepository.countPinnedByUser(ownerId);
+        if (pinned >= limit) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Permanent page limit reached (%d/%d). Unpin or delete a permanent page first.".formatted(pinned, limit));
+        }
+    }
+
+    private PublishResponse publishHtml(String html, String title, boolean permanent) {
         User currentUser = authContext.getCurrentUser();
+        if (permanent && currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Permanent pages need an account: sign in, or publish without 'permanent' (guest pages expire in "
+                            + guestExpirationMinutes + " minutes)");
+        }
         quotaPolicy.check(currentUser);
+        if (permanent) {
+            checkPinCap(currentUser.id());
+        }
         long sizeBytes = html.getBytes(StandardCharsets.UTF_8).length;
         if (sizeBytes > maxFileSize.toBytes()) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
@@ -215,12 +276,16 @@ public class PageService {
         }
 
         String userId = currentUser != null ? currentUser.id() : null;
-        Instant expiresAt = expiresAt(currentUser);
-        pageRepository.save(id, title, userId, expiresAt);
+        Instant expiresAt = permanent ? null : expiresAt(currentUser);
+        if (permanent) {
+            pageRepository.save(id, title, userId, null, true);
+        } else {
+            pageRepository.save(id, title, userId, expiresAt);
+        }
         healthService.invalidateCache();
 
         String url = baseUrl + "/" + id + ".html";
-        return new PublishResponse(url, id, expiresAt);
+        return new PublishResponse(url, id, expiresAt, permanent);
     }
 
     public List<Page> listPages() {

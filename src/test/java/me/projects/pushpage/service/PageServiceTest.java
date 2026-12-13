@@ -197,6 +197,61 @@ class PageServiceTest {
     }
 
     @Test
+    void publishPermanent_savesPinnedWithNullExpiry_andSkipsRetention() {
+        when(userRepository.findById(ADMIN_USER.id())).thenReturn(java.util.Optional.of(ADMIN_USER));
+        when(quotaPolicy.pinnedLimit(ADMIN_USER)).thenReturn(null); // unlimited
+
+        var response = pageService.publish(new PublishRequest("<h1>Keep</h1>", "Keep", true));
+
+        verify(pageRepository).save(anyString(), eq("Keep"), eq(ADMIN_USER.id()), isNull(), eq(true));
+        verifyNoInteractions(retentionPolicy);
+        assertThat(response.permanent()).isTrue();
+        assertThat(response.expiresAt()).isNull();
+    }
+
+    @Test
+    void publishPermanent_asGuest_isForbiddenAndSavesNothing() {
+        when(authContext.getCurrentUser()).thenReturn(null);
+
+        assertThatThrownBy(() -> pageService.publish(new PublishRequest("<h1>x</h1>", "x", true)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("403");
+        verify(pageRepository, never()).save(any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void publishPermanent_atTheLimit_isRejectedWithConflict() {
+        when(authContext.getCurrentUser()).thenReturn(REGULAR_USER);
+        when(userRepository.findById(REGULAR_USER.id())).thenReturn(java.util.Optional.of(REGULAR_USER));
+        when(quotaPolicy.pinnedLimit(REGULAR_USER)).thenReturn(2);
+        when(pageRepository.countPinnedByUser(REGULAR_USER.id())).thenReturn(2L);
+
+        assertThatThrownBy(() -> pageService.publish(new PublishRequest("<h1>x</h1>", "x", true)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        verify(pageRepository, never()).save(any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void setPermanent_unpin_restartsRetentionFromNow() {
+        Page pinned = new Page("abc12345", "t", Instant.now(), null, null, null, ADMIN_USER.id(), true);
+        when(pageRepository.findById("abc12345")).thenReturn(java.util.Optional.of(pinned));
+        when(pageRepository.setPinned(eq("abc12345"), eq(false), any())).thenReturn(true);
+
+        var response = pageService.setPermanent("abc12345", false);
+
+        assertThat(response.permanent()).isFalse();
+        assertThat(response.expiresAt()).isAfter(Instant.now().plus(29, java.time.temporal.ChronoUnit.DAYS));
+    }
+
+    @Test
+    void setPermanent_withoutAValue_isBadRequest() {
+        assertThatThrownBy(() -> pageService.setPermanent("abc12345", null))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("400");
+    }
+
+    @Test
     void deletePage_shouldRemoveFileAndDbRecord() throws Exception {
         Page page = new Page("abc123", "Title", Instant.now(), null, null, null, ADMIN_USER.id());
         when(pageRepository.findById("abc123")).thenReturn(Optional.of(page));
@@ -267,7 +322,7 @@ class PageServiceTest {
     void updatePage_writesFile_updatesRow_doesNotTouchQuota_andInvalidatesTheHealthCache() throws Exception {
         java.nio.file.Files.writeString(tempDir.resolve("abc12345.html"), "old");
         when(pageRepository.findById("abc12345")).thenReturn(Optional.of(livePage()));
-        when(pageRepository.updateContent(eq("abc12345"), eq("t"), any())).thenReturn(true);
+        when(pageRepository.updateContent(eq("abc12345"), eq("t"), any(), anyBoolean())).thenReturn(true);
 
         PublishResponse response = pageService.update("abc12345", new PublishRequest("<p>new</p>", "t"));
 
@@ -282,7 +337,7 @@ class PageServiceTest {
     void updatePage_whenTheRowWasDeletedMeanwhile_removesTheFileItWroteAnd404s() throws Exception {
         java.nio.file.Files.writeString(tempDir.resolve("abc12345.html"), "old");
         when(pageRepository.findById("abc12345")).thenReturn(Optional.of(livePage()));
-        when(pageRepository.updateContent(any(), any(), any())).thenReturn(false);
+        when(pageRepository.updateContent(any(), any(), any(), anyBoolean())).thenReturn(false);
 
         assertThatThrownBy(() -> pageService.update("abc12345", new PublishRequest("<p>new</p>", "t")))
                 .isInstanceOf(ResponseStatusException.class)
@@ -304,7 +359,7 @@ class PageServiceTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Failed to write page file");
 
-        verify(pageRepository, never()).updateContent(any(), any(), any());
+        verify(pageRepository, never()).updateContent(any(), any(), any(), anyBoolean());
         assertThat(tempDir.toFile().list()).containsExactly("abc12345.html");
     }
 }

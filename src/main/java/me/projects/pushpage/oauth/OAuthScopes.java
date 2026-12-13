@@ -41,7 +41,7 @@ public final class OAuthScopes {
             if (method.equals("GET")) return scopes.contains(READ);
         }
         // Replacing a page's content has its own scope: grants made before it existed do not carry it.
-        if (path.startsWith("/pages/") && method.equals("PUT")) return scopes.contains(UPDATE);
+        if (path.startsWith("/pages/") && (method.equals("PUT") || method.equals("PATCH"))) return scopes.contains(UPDATE);
         if (path.startsWith("/pages/") && method.equals("DELETE")) return scopes.contains(DELETE);
         return false;
     }

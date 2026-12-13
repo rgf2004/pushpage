@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import me.projects.pushpage.constants.AppHeaders;
 import me.projects.pushpage.model.Page;
+import me.projects.pushpage.model.PermanentRequest;
 import me.projects.pushpage.model.PublishRequest;
 import me.projects.pushpage.model.PublishResponse;
 import me.projects.pushpage.service.PageService;
@@ -58,15 +59,17 @@ public class PageController {
     @PostMapping(value = "/pages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<PublishResponse> publishFile(
             @Parameter(description = "HTML file to publish")
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            @Parameter(description = "true keeps the page until you unpin or delete it (signed-in users only)")
+            @RequestParam(value = "permanent", required = false) Boolean permanent) {
         return ResponseEntity.ok()
                 .header(AppHeaders.X_MAX_FILE_SIZE, String.valueOf(pageService.getMaxFileSizeBytes()))
-                .body(pageService.publishFile(file));
+                .body(pageService.publishFile(file, permanent));
     }
 
     @Operation(summary = "Update a published page (JSON)", operationId = "updatePageJson",
             description = "Replaces the HTML (and title) of a page you own, keeping its id and URL. " +
-                    "Expiry restarts from now under the owner's retention. Counts against the publish rate limit " +
+                    "Optional \"permanent\" pins or unpins it; omitted, a permanent page stays permanent. Otherwise expiry restarts from now under the owner's retention. Counts against the publish rate limit " +
                     "(not the daily quota). Guest pages cannot be updated.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Page updated",
@@ -92,10 +95,33 @@ public class PageController {
     @PutMapping(value = "/pages/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<PublishResponse> updateFile(
             @Parameter(description = "8-character page ID", example = "a1b2c3d4") @PathVariable String id,
-            @Parameter(description = "HTML file with the new content") @RequestParam("file") MultipartFile file) {
+            @Parameter(description = "HTML file with the new content") @RequestParam("file") MultipartFile file,
+            @Parameter(description = "true pins the page, false makes it expire again; omit to leave unchanged")
+            @RequestParam(value = "permanent", required = false) Boolean permanent) {
         return ResponseEntity.ok()
                 .header(AppHeaders.X_MAX_FILE_SIZE, String.valueOf(pageService.getMaxFileSizeBytes()))
-                .body(pageService.updateFile(id, file));
+                .body(pageService.updateFile(id, file, permanent));
+    }
+
+    @Operation(summary = "Make a page permanent or expiring again", operationId = "setPagePermanent",
+            description = "Body {\"permanent\": true} keeps the page until you unpin or delete it (expires_at becomes null); " +
+                    "{\"permanent\": false} makes it expire again, with the retention window restarting from now. " +
+                    "Limited per user (409 when reached). Counts against the publish rate limit, not the daily quota.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Page updated",
+                    content = @Content(schema = @Schema(implementation = PublishResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Missing 'permanent'", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Not your page, or a guest page", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Page not found (or deleted/expired)", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Permanent page limit reached", content = @Content),
+            @ApiResponse(responseCode = "429", description = "Rate limit reached", content = @Content)
+    })
+    @PatchMapping(value = "/pages/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public PublishResponse setPermanent(
+            @Parameter(description = "8-character page ID", example = "a1b2c3d4") @PathVariable String id,
+            @RequestBody PermanentRequest request) {
+        return pageService.setPermanent(id, request.permanent());
     }
 
     @Operation(summary = "List all published pages",

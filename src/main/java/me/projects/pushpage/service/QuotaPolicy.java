@@ -22,6 +22,11 @@ public interface QuotaPolicy {
         return null;
     }
 
+    /** Returns the max permanent pages the user may hold, or {@code null} if unlimited. */
+    default Integer pinnedLimit(User user) {
+        return null;
+    }
+
     /** Returns the user's plan name, or {@code null} if plans are not in use. */
     default String planName(User user) {
         return null;
