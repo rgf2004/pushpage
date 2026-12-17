@@ -1,7 +1,8 @@
 # Metrics (Prometheus)
 
-The publisher exposes Prometheus metrics (Micrometer) on a **separate management port**, `9090` by
-default (`MANAGEMENT_PORT`).
+The publisher can expose Prometheus metrics (Micrometer) on a **separate management port**, `9090` by
+default (`MANAGEMENT_PORT`). It is **off by default**: set `METRICS_ENABLED=true` to turn it on. With
+the flag off, no extra port is opened.
 
 - Path: `http://publisher:9090/actuator/prometheus`. Nothing else of Actuator is exposed.
 - The port is **not** proxied by nginx and **not** published by `docker-compose.yml`, so it is
