@@ -15,6 +15,7 @@ All variables are set in a `.env` file in the project root and passed to the con
 | `RATE_LIMIT_USER_RPM` | Max publish requests per minute for authenticated users. Admin users are exempt. `429 Too Many Requests` is returned when exceeded. | `10` |
 | `RATE_LIMIT_GUEST_RPM` | Max publish requests per minute per IP for unauthenticated (guest) requests. | `5` |
 | `RATE_LIMIT_SIGNUP_RPM` | Max sign-up requests (`POST /api/auth/signup`) per minute per IP. `429 Too Many Requests` is returned when exceeded. | `5` |
+| `MANAGEMENT_PORT` | Port of the Prometheus metrics endpoint inside the publisher container (`/actuator/prometheus`). Not proxied by nginx and not published by the compose files. See [`docs/metrics.md`](metrics.md). | `9090` |
 | `OAUTH_ACCESS_TOKEN_MINUTES` | Lifetime of an OAuth access token for MCP sign-in (see `docs/oauth.md`). | `60` |
 | `OAUTH_REFRESH_TOKEN_DAYS` | Lifetime of an OAuth refresh token; it rotates on every use. | `30` |
 | `API_KEYS_MAX_PER_USER` | Max named API keys an account can hold. | `10` |
