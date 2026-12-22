@@ -20,7 +20,7 @@ pushpage is a service that accepts HTML and returns a shareable public URL. It i
 
 ## Constraints
 
-- **Pages are public.** Anyone with the URL can read the page. Never publish content that contains secrets, credentials, personal data, or anything the user has not explicitly chosen to share.
+- **Pages are public.** Anyone with the URL can read the page. Never publish content that contains secrets, credentials, personal data, or anything the user has not explicitly chosen to share. Pages are not indexed by search engines, so share the URL directly.
 - **Max payload:** 1 MB per request (app-level limit; the servlet ceiling is 10 MB but the app rejects above 1 MB).
 - **Rate limits:** signed-in users — 10 publishes/min; guests (no account) — 5 publishes/min per IP. Admin users are exempt. `update_page` counts toward the same limit.
 - **Page retention:** guest pages auto-expire after 30 minutes. Pages of signed-in users persist for 30 days (default; depends on the plan) and are managed from the dashboard. A signed-in user can keep a page permanently (`permanent: true` on publish, or `PATCH /api/pages/{id}` / `set_page_permanent`), up to a per-account limit, and let it expire again later.
